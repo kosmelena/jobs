@@ -95,6 +95,7 @@ def test_cleaneye_null_text_cleaned(monkeypatch, key):
 
 
 def test_gyeongnam_board(monkeypatch, key):
+    monkeypatch.setenv("GYEONGNAM_PATH", "x")
     from jobalert.sources import gyeongnam
     body = {"response": {"header": {"resultCode": "00"}, "body": {"items": {"item": [
         {"entid": "77", "title": "[진주] 전기안전관리자 채용", "contents": "…", "author": "OO산업", "regDate": "2026-12-10"}]}}}}
@@ -121,3 +122,22 @@ def test_cleaneye_address_fallback(monkeypatch, key):
     p = apply_first_filter(CleaneyeSource().run().postings[0])
     assert p.region_basis == "기관 소재지" and p.filter_status == "candidate"
     assert "기관 소재지" in p.filter_reason
+
+
+def test_gojobs_areacode_region(monkeypatch, key):
+    from jobalert.sources import gojobs
+    from jobalert.filters import apply_first_filter
+    xml = ("<response><header><resultCode>00</resultCode></header><body><items><item>"
+           "<idx>1</idx><title>[공군 교육사령부] 시설관리(전기) 공무직 채용</title><insttname>공군교육사령부</insttname>"
+           "<areacode>48170</areacode></item><item>"
+           "<idx>2</idx><title>전기기사 채용</title><insttname>OO초등학교</insttname><areacode>11530</areacode>"
+           "</item></items></body></response>")
+    patch_http(monkeypatch, gojobs, xml)
+    a, b = [apply_first_filter(p) for p in GojobsSource().run().postings]
+    assert a.work_region == "경상남도 진주시" and a.filter_status == "candidate" and a.region_basis == "지역코드"
+    assert b.work_region == "서울" and b.filter_status == "excluded"
+
+
+def test_gyeongnam_off_without_path(monkeypatch, key):
+    monkeypatch.delenv("GYEONGNAM_PATH", raising=False)
+    assert GyeongnamSource().run().status == "disabled"

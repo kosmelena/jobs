@@ -25,6 +25,8 @@ GYEONGNAM_CANDIDATES = ["gyeongnamworkList", "getGyeongnamworkList", "gyeongnamw
 def check(source, out_dir: str) -> dict:
     row = {"source": source.name, "label": source.label}
     ok, why = source.is_enabled()
+    if not ok and source.name == "gyeongnam" and "GYEONGNAM_PATH" in why:
+        ok = True  # 점검에서는 꺼진 상태여도 주소를 시험한다
     if not ok:
         row.update(result="확인 필요", detail=f"비활성: {why}")
         return row

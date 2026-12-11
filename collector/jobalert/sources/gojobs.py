@@ -4,8 +4,8 @@
 기능 경로(/getList)·파라미터(Begin_de, End_de)는 공개된 실사용 기록을 참고했고,
 2026-12-11 0단계 점검에서 실제 응답을 확인했다. 실제 응답 칸:
 areacode, begindate, enddate, idx, insttname, moddate, readnum, regdate, title, type01, type02
-- 근무지 이름 칸이 없고 areacode(지역 코드)만 있다. 코드표는 확인 필요 → 지금은 원본 코드만 저장하고
-  지역은 제목·기관명(예: '경상남도 진주시')으로 판단한다.
+- 근무지 이름 칸이 없고 areacode(행정구역 5자리 코드)만 있다 → areacodes.py 로 이름으로 바꾼다.
+  코드가 없거나 표에 없으면 제목·기관명으로 판단한다.
 - 응답 형식: XML / 일일 호출 한도: 개발계정 10,000회 (공식 페이지)
 """
 from __future__ import annotations
@@ -13,6 +13,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from .. import config
+from ..areacodes import area_name
 from ..models import Posting
 from .base import Source, SourceError, clean, decoded_key, http_get, to_iso_date, xml_items
 
@@ -60,7 +61,8 @@ class GojobsSource(Source):
             title=title,
             company=clean(item.get("insttname")),
             company_type="국가기관·지자체",
-            work_region=None,  # areacode 코드표 확인 전까지 비워 둠(제목·기관명으로 판단)
+            work_region=area_name(item.get("areacode")),
+            region_basis="지역코드" if area_name(item.get("areacode")) else None,
             summary=f"[지역코드] {clean(item.get('areacode')) or '-'} [구분] {clean(item.get('type01')) or '-'} / {clean(item.get('type02')) or '-'}",
             posted_date=to_iso_date(item.get("regdate")),
             deadline=to_iso_date(item.get("enddate")),
