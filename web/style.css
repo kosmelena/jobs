@@ -134,3 +134,4 @@ button, .item, a.button, select { touch-action:manipulation; }
   background:rgba(25,31,40,.92); color:#fff; font-size:14px; font-weight:600; padding:10px 16px; border-radius:999px; z-index:20;
   transition:all .2s; pointer-events:none; white-space:nowrap; }
 .toast.on { opacity:1; transform:translate(-50%, 0); }
+.item .co .when { color:var(--sub); font-weight:600; }
