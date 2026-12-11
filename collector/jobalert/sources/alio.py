@@ -2,7 +2,8 @@
 
 요청 주소: https://apis.data.go.kr/1051000/recruitment (공식 페이지 확인)
 아래 기능 경로(/list)·파라미터·응답 필드명은 공식 페이지에 글자로 나와 있지 않아
-공개된 다른 개발자들의 실사용 기록을 참고했다. → 실제 인증키로 0단계 점검 후 확정(확인 필요).
+공개된 다른 개발자들의 실사용 기록을 참고했고, 2026-12-11 0단계 점검에서 실제 응답을 확인했다.
+- 근무지(workRgnNmLst)는 '경남'처럼 시·도 단위라, 시·군은 제목·첨부로 확인해야 한다.
 - 일일 호출 한도: 개발계정 1,000회 (공식 페이지)
 """
 from __future__ import annotations
@@ -21,7 +22,7 @@ SUCCESS = 200
 class AlioSource(Source):
     name = "alio"
     label = "잡알리오(공공기관)"
-    verified = False
+    verified = True
 
     def __init__(self, rows: int = 1000, max_pages: int = 5):
         self.rows = rows

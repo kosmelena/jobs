@@ -108,3 +108,16 @@ def test_mask_and_dates():
     assert "XYZ" not in mask("https://x?serviceKey=XYZ&a=1")
     assert to_iso_date("2026.12.05") == "2026-12-05"
     assert to_iso_date("") is None
+
+
+def test_cleaneye_address_fallback(monkeypatch, key):
+    from jobalert.sources import cleaneye
+    xml = ("<response><header><resultCode>00</resultCode></header><body><items><item>"
+           "<NO>10</NO><ENT_NAME>진주시시설관리공단</ENT_NAME><ENT_TITLE>전기 시설관리 기간제 채용</ENT_TITLE>"
+           "<WORK_PLACE>null</WORK_PLACE><SIDO_CD>경상남도</SIDO_CD><LOCAL_NAME>-</LOCAL_NAME>"
+           "<ADDRESS>경상남도 진주시 OO로 1</ADDRESS></item></items></body></response>")
+    patch_http(monkeypatch, cleaneye, xml)
+    from jobalert.filters import apply_first_filter
+    p = apply_first_filter(CleaneyeSource().run().postings[0])
+    assert p.region_basis == "기관 소재지" and p.filter_status == "candidate"
+    assert "기관 소재지" in p.filter_reason

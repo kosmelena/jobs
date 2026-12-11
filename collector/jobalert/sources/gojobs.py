@@ -1,8 +1,11 @@
 """나라일터(국가기관·지자체 등) — 공공데이터포털 15156780.
 
 요청 주소: https://apis.data.go.kr/1760000/PblJobService (공식 페이지 확인)
-기능 경로(/getList)·파라미터(Begin_de, End_de)·응답 태그(idx, title, insttname, areaname,
-regdate, enddate)는 공개된 실사용 기록을 참고했다. → 0단계 점검으로 확정(확인 필요).
+기능 경로(/getList)·파라미터(Begin_de, End_de)는 공개된 실사용 기록을 참고했고,
+2026-12-11 0단계 점검에서 실제 응답을 확인했다. 실제 응답 칸:
+areacode, begindate, enddate, idx, insttname, moddate, readnum, regdate, title, type01, type02
+- 근무지 이름 칸이 없고 areacode(지역 코드)만 있다. 코드표는 확인 필요 → 지금은 원본 코드만 저장하고
+  지역은 제목·기관명(예: '경상남도 진주시')으로 판단한다.
 - 응답 형식: XML / 일일 호출 한도: 개발계정 10,000회 (공식 페이지)
 """
 from __future__ import annotations
@@ -20,7 +23,7 @@ VIEW_URL = "https://www.gojobs.go.kr/apmView.do?empmnsn={idx}"
 class GojobsSource(Source):
     name = "gojobs"
     label = "나라일터(국가기관·지자체)"
-    verified = False
+    verified = True
 
     def __init__(self, window_days: int = 7, rows: int = 1000):
         self.window_days = window_days
@@ -57,7 +60,8 @@ class GojobsSource(Source):
             title=title,
             company=clean(item.get("insttname")),
             company_type="국가기관·지자체",
-            work_region=clean(item.get("areaname")),
+            work_region=None,  # areacode 코드표 확인 전까지 비워 둠(제목·기관명으로 판단)
+            summary=f"[지역코드] {clean(item.get('areacode')) or '-'} [구분] {clean(item.get('type01')) or '-'} / {clean(item.get('type02')) or '-'}",
             posted_date=to_iso_date(item.get("regdate")),
             deadline=to_iso_date(item.get("enddate")),
             url=VIEW_URL.format(idx=idx),

@@ -19,6 +19,8 @@ from .filters import apply_first_filter
 from .sources import AlioSource, CleaneyeSource, GojobsSource, GyeongnamSource
 from .sources.base import mask
 
+GYEONGNAM_CANDIDATES = ["gyeongnamworkList", "getGyeongnamworkList", "gyeongnamworklist", "getList", "list"]
+
 
 def check(source, out_dir: str) -> dict:
     row = {"source": source.name, "label": source.label}
@@ -37,6 +39,9 @@ def check(source, out_dir: str) -> dict:
         return row
     first = items[0]
     row["fields"] = sorted(first.keys()) if isinstance(first, dict) else str(type(first))
+    # 칸 이름만으로 알 수 없는 값(지역 코드 등)을 보기 위해 앞 3건의 실제 값을 짧게 남긴다(공개 데이터)
+    row["raw"] = [{k: (str(v)[:60] if v is not None else None) for k, v in it.items() if not isinstance(v, (list, dict))}
+                  for it in items[:3] if isinstance(it, dict)]
     normalized = []
     for it in items[:3]:
         try:
@@ -67,6 +72,22 @@ def main(argv=None) -> int:
     sources = [AlioSource(rows=20, max_pages=1), CleaneyeSource(), GojobsSource(window_days=3, rows=50),
                GyeongnamSource(rows=10, max_pages=1)]
     rows = [check(s, args.out) for s in sources]
+    # 경남 일자리정보: 주소 뒤 기능 경로가 공식 페이지에 없어서, 코드 12(서비스 없음)가 나오면 흔한 이름 몇 개를 차례로 시험
+    gn = rows[3]
+    if gn["result"] == "확인 필요" and "12" in gn.get("detail", "") and not os.environ.get("GYEONGNAM_PATH"):
+        probe = []
+        for cand in GYEONGNAM_CANDIDATES:
+            os.environ["GYEONGNAM_PATH"] = cand
+            r = check(GyeongnamSource(rows=10, max_pages=1), args.out)
+            probe.append(f"{cand} → {r['result']}")
+            if r["result"].startswith("응답 확인"):
+                r["detail"] = f"기능 경로 찾음: GYEONGNAM_PATH={cand} (GitHub Variables 에 넣어 주세요)"
+                r["probe"] = probe
+                rows[3] = r
+                break
+        else:
+            gn["probe"] = probe
+        os.environ.pop("GYEONGNAM_PATH", None)
 
     lines = ["# 0단계 API 점검 결과", "", "| 출처 | 결과 | 건수 | 비고 |", "| --- | --- | ---: | --- |"]
     for r in rows:
@@ -77,6 +98,10 @@ def main(argv=None) -> int:
             lines.append("응답 칸: `" + "`, `".join(r["fields"]) + "`")
         for n in r.get("normalized", []):
             lines.append("- " + json.dumps(n, ensure_ascii=False))
+        for i, raw in enumerate(r.get("raw", []), 1):
+            lines.append(f"<details><summary>원본 값 {i}</summary>\n\n```json\n{json.dumps(raw, ensure_ascii=False, indent=1)}\n```\n</details>")
+        if r.get("probe"):
+            lines.append("- 기능 경로 탐색: " + "; ".join(r["probe"]))
         if r.get("detail"):
             lines.append(f"- 상세: {r['detail']}")
     report = "\n".join(lines) + "\n"
