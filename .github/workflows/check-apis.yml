@@ -1,0 +1,21 @@
+# 0단계 점검: Actions 탭 → check-apis → Run workflow 로 직접 실행.
+# 결과는 실행 화면의 Summary 와 첨부파일(api-check)에서 확인. 인증키는 기록되지 않는다.
+name: check-apis
+on: workflow_dispatch
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults: { run: { working-directory: collector } }
+    env:
+      DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
+      GYEONGNAM_PATH: ${{ vars.GYEONGNAM_PATH }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests
+      - run: python -m jobalert.check_apis --out api_check
+      - run: cat api_check/report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: { name: api-check, path: collector/api_check, retention-days: 14 }

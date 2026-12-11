@@ -1,0 +1,23 @@
+rules_version = '2';
+// 원칙: 로그인했고 allowedUsers 에 등록된 사람만 읽을 수 있다.
+// 공고·상태·로그는 수집 서버(서비스 계정)만 쓴다. 서비스 계정은 이 규칙과 관계없이 쓸 수 있다.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function allowed() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/allowedUsers/$(request.auth.uid));
+    }
+
+    match /postings/{id}      { allow read: if allowed(); allow write: if false; }
+    match /source_state/{id}  { allow read: if allowed(); allow write: if false; }
+    match /run_logs/{id}      { allow read: if allowed(); allow write: if false; }
+
+    // 기기 푸시 토큰: 본인 문서만 쓰기
+    match /devices/{uid} {
+      allow read, write: if allowed() && request.auth.uid == uid;
+    }
+
+    // 그 밖(allowedUsers, source_index, system 등)은 앱에서 접근 불가
+    match /{document=**} { allow read, write: if false; }
+  }
+}

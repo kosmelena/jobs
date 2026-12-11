@@ -1,0 +1,79 @@
+"""Firestore 저장소 (운영용).
+
+필요한 환경변수: FIREBASE_SERVICE_ACCOUNT_JSON (서비스 계정 키 JSON 전체 문자열, GitHub Secrets 에 저장)
+컬렉션 구조
+- postings/{대표공고ID}        공고(여러 출처는 sources 배열로 묶음)
+- source_index/{출처}          원본ID → [대표공고ID, 내용지문]  (읽기 횟수 절약용)
+- source_state/{출처}          마지막 시도·성공 시각, 실패 이유
+- run_logs/{자동ID}            실행별 건수·실패 기록
+- devices/{사용자UID}          푸시 토큰 (PWA 가 저장)
+- system/lock                  동시 실행 방지
+"""
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+
+from .. import config
+
+
+class FirestoreStore:
+    def __init__(self):
+        import firebase_admin
+        from firebase_admin import credentials, firestore
+
+        raw = config.env("FIREBASE_SERVICE_ACCOUNT_JSON")
+        if not raw:
+            raise RuntimeError("FIREBASE_SERVICE_ACCOUNT_JSON 미설정 — Firestore 를 쓸 수 없습니다")
+        if not firebase_admin._apps:
+            firebase_admin.initialize_app(credentials.Certificate(json.loads(raw)))
+        self.db = firestore.client()
+        self._fs = firestore
+
+    def load_index(self, source):
+        snap = self.db.collection("source_index").document(source).get()
+        return (snap.to_dict() or {}).get("items", {}) if snap.exists else {}
+
+    def save_index(self, source, index):
+        self.db.collection("source_index").document(source).set({"items": index})
+
+    def get_posting(self, doc_id):
+        snap = self.db.collection("postings").document(doc_id).get()
+        return snap.to_dict() if snap.exists else None
+
+    def put_posting(self, doc_id, data):
+        self.db.collection("postings").document(doc_id).set(data)
+
+    def get_state(self, source):
+        snap = self.db.collection("source_state").document(source).get()
+        return (snap.to_dict() or {}) if snap.exists else {}
+
+    def put_state(self, source, data):
+        self.db.collection("source_state").document(source).set(data)
+
+    def add_run_log(self, data):
+        self.db.collection("run_logs").add(data)
+
+    def list_device_tokens(self):
+        return [d.get("token") for d in (s.to_dict() for s in self.db.collection("devices").stream()) if d.get("token")]
+
+    def acquire_lock(self, owner, ttl_minutes=15):
+        ref = self.db.collection("system").document("lock")
+        now = datetime.now(timezone.utc)
+
+        @self._fs.transactional
+        def txn(transaction):
+            snap = ref.get(transaction=transaction)
+            cur = snap.to_dict() if snap.exists else None
+            if cur and cur.get("until") and datetime.fromisoformat(cur["until"]) > now and cur.get("owner") != owner:
+                return False
+            transaction.set(ref, {"owner": owner, "until": (now + timedelta(minutes=ttl_minutes)).isoformat()})
+            return True
+
+        return txn(self.db.transaction())
+
+    def release_lock(self, owner):
+        ref = self.db.collection("system").document("lock")
+        snap = ref.get()
+        if snap.exists and (snap.to_dict() or {}).get("owner") == owner:
+            ref.set({})

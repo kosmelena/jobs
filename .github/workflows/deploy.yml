@@ -1,0 +1,40 @@
+# 앱 화면(web/)과 Firestore 보안 규칙을 Firebase 에 올린다.
+# 필요한 값: Secrets FIREBASE_DEPLOY_SA(배포용 서비스 계정 JSON), Variables FIREBASE_PROJECT_ID, FIREBASE_WEB_CONFIG, FIREBASE_VAPID_KEY
+name: deploy
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["web/**", "firebase.json", "firestore.rules", "firestore.indexes.json"]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SA: ${{ secrets.FIREBASE_DEPLOY_SA }}
+    steps:
+      - name: 설정 확인
+        id: cfg
+        run: |
+          if [ -z "$SA" ] || [ -z "${{ vars.FIREBASE_PROJECT_ID }}" ]; then
+            echo "::notice::Firebase 배포 설정 전이라 건너뜁니다."; echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.skip != '1'
+      - name: firebase-config.js 만들기
+        if: steps.cfg.outputs.skip != '1'
+        env:
+          WEB_CONFIG: ${{ vars.FIREBASE_WEB_CONFIG }}
+          VAPID: ${{ vars.FIREBASE_VAPID_KEY }}
+        run: |
+          printf 'export const firebaseConfig = %s;\nexport const vapidKey = "%s";\n' "$WEB_CONFIG" "$VAPID" > web/firebase-config.js
+      - uses: actions/setup-node@v4
+        if: steps.cfg.outputs.skip != '1'
+        with: { node-version: "22" }
+      - name: 배포
+        if: steps.cfg.outputs.skip != '1'
+        run: |
+          echo "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx --yes firebase-tools@latest deploy --only hosting,firestore:rules,firestore:indexes \
+            --project "${{ vars.FIREBASE_PROJECT_ID }}" --non-interactive
