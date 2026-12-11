@@ -168,6 +168,9 @@ function render() {
   const sort = $("sort").value; const region = $("region").value;
   let list = rows.filter((r) => !region || r.region_status === region);
   if (sort === "deadline") list = [...list].sort((a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999"));
+  // 최신순: 채용 사이트의 등록·수정 일시 기준(같으면 앱이 먼저 찾은 순서). 사이트 날짜가 없는 공고는 뒤로.
+  else list = [...list].sort((a, b) => (b.site_updated || b.posted_date || "").localeCompare(a.site_updated || a.posted_date || "")
+    || String(b.first_seen || "").localeCompare(String(a.first_seen || "")));
   show("empty", list.length === 0);
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
   const isToday = (t) => t && new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date(t)) === today;
