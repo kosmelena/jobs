@@ -76,11 +76,8 @@ def test_new_postings_not_notified_in_stage1(tmp_path):
 
 
 def test_posting_summary_for_notification():
-    from datetime import date
     from jobalert.notify import posting_summary
-    t, b = posting_summary({"title": "전기 반장 채용", "company": "(주)한화", "matched_region": "진주", "deadline": "2026-12-13"},
-                           today=date(2026, 12, 11))
-    assert t == "⚡ 전기 반장 채용"
-    assert b == "(주)한화 · 📍진주 · ⏰12/13 마감 D-2"
-    _, b2 = posting_summary({"title": "x"}, today=date(2026, 12, 11))
-    assert "상시" in b2
+    b = posting_summary({"title": "전기 반장 채용", "company": "(주)한화", "matched_region": "진주", "deadline": "2026-12-13"})
+    assert b == "전기 반장 채용\n(주)한화 · 📍진주 · 적합도 준비 중"
+    assert "마감" not in b
+    assert posting_summary({"title": "x", "fit_score": 87}).endswith("적합도 87점")
