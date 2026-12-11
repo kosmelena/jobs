@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, urlparse
 
 from bs4 import BeautifulSoup
 
-from .base import Source, SourceError, clean, http_get, to_iso_date
+from .base import Source, SourceError, clean, http_get, to_iso_date, to_iso_datetime
 
 BASE = "https://www.work24.go.kr"
 LIST_URL = f"{BASE}/wk/a/b/1200/retriveDtlEmpSrchList.do"
@@ -51,6 +51,7 @@ def parse_list(html: str) -> list[dict]:
                 else:
                     deadline = m.group(1)
         provider = row.select_one(".logo_wrap img[alt]")
+        site_updated, kind = _row_date(_text(row) or "")
         rows.append({
             "id": auth_no,
             "title": _text(link),
@@ -62,8 +63,22 @@ def parse_list(html: str) -> list[dict]:
             "always": always,
             "provider": (provider.get("alt", "").replace("정보제공처", "").strip() if provider else None),
             "text": _text(row)[:600],
+            "site_updated": site_updated,
+            "site_updated_kind": kind,
         })
     return rows
+
+
+_DATE_RE = re.compile(r"(등록|수정)\s*일?\s*[:：]?\s*((?:\d{4}|\d{2})[-./]\d{1,2}[-./]\d{1,2}(?:\s+\d{1,2}:\d{2})?)")
+
+
+def _row_date(text: str) -> tuple[str | None, str | None]:
+    """목록 줄 글자에서 '등록일 26/12/11' '수정일 2026-12-11 16:08' 같은 표기를 찾는다. 수정이 있으면 수정 우선."""
+    found = {k: v for k, v in _DATE_RE.findall(text)}
+    for kind in ("수정", "등록"):
+        if kind in found:
+            return to_iso_datetime(found[kind]), kind
+    return None, None
 
 
 class Work24Source(Source):
@@ -109,4 +124,6 @@ class Work24Source(Source):
             deadline=None if r.get("always") else to_iso_date(r.get("deadline")),
             url=r.get("url"),
             summary=r.get("text"),
+            site_updated=r.get("site_updated"),
+            site_updated_kind=r.get("site_updated_kind"),
         )

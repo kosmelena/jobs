@@ -153,6 +153,35 @@ def to_iso_date(value: Any) -> str | None:
     return f"{digits[:4]}-{digits[4:6]}-{digits[6:]}"
 
 
+def to_iso_datetime(value: Any) -> str | None:
+    """사이트 날짜(+시각) → 'YYYY-MM-DD' 또는 'YYYY-MM-DDTHH:MM'.
+
+    '20261211', '2026-12-11', '26/12/11', '2026-12-11 16:08:00', '20261211160800' 등을 받는다.
+    시각이 없으면 날짜만 돌려준다(시각을 지어내지 않음).
+    """
+    s = clean(value)
+    if not s:
+        return None
+    m = re.match(r"^\s*(\d{2}|\d{4})[-./](\d{1,2})[-./](\d{1,2})(?:[ T]+(\d{1,2}):(\d{2}))?", s)
+    if m:
+        y, mo, d, hh, mm = m.groups()
+        if len(y) == 2:
+            y = "20" + y
+        date = f"{y}-{int(mo):02d}-{int(d):02d}"
+    else:
+        digits = re.sub(r"\D", "", s)
+        if len(digits) < 8:
+            return None
+        date = f"{digits[:4]}-{digits[4:6]}-{digits[6:8]}"
+        hh, mm = (digits[8:10], digits[10:12]) if len(digits) >= 12 else (None, None)
+    if date.startswith("9999"):
+        return None
+    # 00:00 은 '시각 없음'을 0으로 채운 경우가 많아 날짜만 쓴다
+    if hh is not None and mm is not None and not (int(hh) == 0 and int(mm) == 0):
+        return f"{date}T{int(hh):02d}:{int(mm):02d}"
+    return date
+
+
 def first(items: Iterable[str | None]) -> str | None:
     for i in items:
         if i:

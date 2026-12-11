@@ -141,3 +141,22 @@ def test_gojobs_areacode_region(monkeypatch, key):
 def test_gyeongnam_off_without_path(monkeypatch, key):
     monkeypatch.delenv("GYEONGNAM_PATH", raising=False)
     assert GyeongnamSource().run().status == "disabled"
+
+
+def test_to_iso_datetime_keeps_time_only_when_given():
+    from jobalert.sources.base import to_iso_datetime
+    assert to_iso_datetime("20261211") == "2026-12-11"
+    assert to_iso_datetime("2026-12-11") == "2026-12-11"
+    assert to_iso_datetime("26/12/11") == "2026-12-11"
+    assert to_iso_datetime("2026-12-11 16:08:30") == "2026-12-11T16:08"
+    assert to_iso_datetime("20261211160830") == "2026-12-11T16:08"
+    assert to_iso_datetime("2026-12-11 00:00:00") == "2026-12-11"
+    assert to_iso_datetime("9999-09-09") is None
+    assert to_iso_datetime("") is None
+
+
+def test_work24_row_date_prefers_modified():
+    from jobalert.sources.work24 import _row_date
+    assert _row_date("시급 10,700원 등록일 : 26/12/10 수정일 : 2026-12-11 16:08") == ("2026-12-11T16:08", "수정")
+    assert _row_date("등록일 2026.12.09") == ("2026-12-09", "등록")
+    assert _row_date("날짜 없음") == (None, None)

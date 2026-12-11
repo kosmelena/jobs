@@ -70,7 +70,7 @@ def structure(html: str, marker: str) -> list[str]:
         start = max(0, html.rfind("<tr", 0, idx), html.rfind("<li", 0, idx), idx - 1500)
         snippet = html[start:idx + 2500].replace("`", "'")
         out.append("- 첫 공고 주변 HTML:\n~~~html\n" + snippet + "\n~~~")
-        out.append("- 첫 공고 주변 글자: " + strip_tags(html[start:idx + 2500])[:600])
+        out.append("- 첫 공고 주변 글자: " + strip_tags(html[start:idx + 6000])[:1500])
     pages = re.findall(r'href=["\']([^"\']*(?:page|pageIndex|currentPage)=[^"\']*)["\']', html)
     if pages:
         out.append("- 페이지 이동 링크 예시: " + " | ".join(list(dict.fromkeys(pages))[:5]))

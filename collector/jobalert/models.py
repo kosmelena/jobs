@@ -42,6 +42,10 @@ class Posting:
     salary: Optional[str] = None
     posted_date: Optional[str] = None    # YYYY-MM-DD
     deadline: Optional[str] = None       # YYYY-MM-DD, 상시채용은 None
+    # 채용 사이트가 알려 준 등록·수정 시각. 'YYYY-MM-DD' 또는 'YYYY-MM-DDTHH:MM'(시각을 줄 때만).
+    # 사이트가 안 주면 None — 앱이 수집한 시각으로 대신 채우지 않는다.
+    site_updated: Optional[str] = None
+    site_updated_kind: Optional[str] = None  # 등록 / 수정 / 공고 시작
     url: Optional[str] = None
     summary: Optional[str] = None        # 출처가 준 본문/자격 요약(허용 범위 안에서만)
     is_unified_recruit: bool = False     # 통합공채 의심(첨부 확인 필요)
