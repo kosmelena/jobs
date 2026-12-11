@@ -21,16 +21,33 @@ jobs:
           fi
       - uses: actions/checkout@v4
         if: steps.cfg.outputs.skip != '1'
+      - uses: actions/setup-node@v4
+        if: steps.cfg.outputs.skip != '1'
+        with: { node-version: "22" }
       - name: firebase-config.js 만들기
         if: steps.cfg.outputs.skip != '1'
         env:
           WEB_CONFIG: ${{ vars.FIREBASE_WEB_CONFIG }}
           VAPID: ${{ vars.FIREBASE_VAPID_KEY }}
+        # 콘솔에서 복사한 모양(중괄호 없음, const firebaseConfig = ..., 둥근 따옴표)도 받아들이고,
+        # apiKey 모양이 이상하면 배포를 멈추고 알려 준다. 값 자체는 로그에 찍지 않는다.
         run: |
-          printf 'export const firebaseConfig = %s;\nexport const vapidKey = "%s";\n' "$WEB_CONFIG" "$VAPID" > web/firebase-config.js
-      - uses: actions/setup-node@v4
-        if: steps.cfg.outputs.skip != '1'
-        with: { node-version: "22" }
+          cat > "$RUNNER_TEMP/make.mjs" <<'JS'
+          import { writeFileSync } from "node:fs";
+          let raw = (process.env.WEB_CONFIG || "").trim();
+          const vapid = (process.env.VAPID || "").trim();
+          const fail = (m) => { console.log(`::error::${m}`); process.exit(1); };
+          if (!raw) fail("Variables 의 FIREBASE_WEB_CONFIG 가 비어 있어요.");
+          raw = raw.replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+          const pick = (k) => { const m = raw.match(new RegExp(`["']?${k}["']?\\s*:\\s*["']([^"']+)["']`)); return m ? m[1].trim() : ""; };
+          const cfg = {};
+          for (const k of ["apiKey","authDomain","projectId","storageBucket","messagingSenderId","appId"]) { const v = pick(k); if (v) cfg[k] = v; }
+          if (!/^AIza[0-9A-Za-z_\-]{35}$/.test(cfg.apiKey || "")) fail(`apiKey 모양이 이상해요(지금 ${(cfg.apiKey || "").length}자, 39자여야 해요). Firebase 콘솔 값과 비교해 주세요.`);
+          for (const k of ["authDomain","projectId","appId"]) if (!cfg[k]) fail(`${k} 값이 없어요.`);
+          writeFileSync(process.env.OUT || "web/firebase-config.js", `export const firebaseConfig = ${JSON.stringify(cfg)};\nexport const vapidKey = ${JSON.stringify(vapid)};\n`);
+          console.log(`firebase-config.js 생성: ${Object.keys(cfg).join(", ")} / vapidKey ${vapid ? "있음" : "없음"}`);
+          JS
+          node "$RUNNER_TEMP/make.mjs"
       - name: 배포
         if: steps.cfg.outputs.skip != '1'
         run: |
