@@ -119,3 +119,18 @@ button, .item, a.button, select { touch-action:manipulation; }
 .sec-head { margin:0 4px 8px; }
 .sec-head h2 { font-size:17px; }
 .notice { font-size:12px; padding:8px 10px; }
+/* 찜 하트·관심없음 */
+.item { position:relative; }
+.item .meta { padding-right:44px; }
+.heart { position:absolute; right:10px; bottom:8px; width:40px; height:40px; margin:0; padding:0; border-radius:50%;
+  background:transparent; font-size:22px; line-height:40px; }
+.heart.on { animation:pop .25s ease-out; }
+@keyframes pop { 0% { transform:scale(.7); } 70% { transform:scale(1.2); } 100% { transform:none; } }
+.mark-bar { display:flex; gap:8px; margin:14px 0 4px; }
+.mark-bar .mark { margin:0; flex:1; background:#f2f4f6; color:var(--ink); font-size:15px; }
+.mark-bar .mark.like.on { background:#ffe8ec; color:#e8344e; }
+.mark-bar .mark.skip.on { background:var(--primary-soft); color:var(--primary); }
+.toast { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 80px); transform:translate(-50%, 20px); opacity:0;
+  background:rgba(25,31,40,.92); color:#fff; font-size:14px; font-weight:600; padding:10px 16px; border-radius:999px; z-index:20;
+  transition:all .2s; pointer-events:none; white-space:nowrap; }
+.toast.on { opacity:1; transform:translate(-50%, 0); }

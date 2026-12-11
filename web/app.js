@@ -9,11 +9,12 @@ const show = (id, on = true) => { $(id).hidden = !on; };
 
 const TAB_NOTICE = {
   candidate: "🧪 시험 단계: 지역·키워드로만 1차로 거른 후보예요. 실제 전기 기술직인지 AI 판정(2단계)은 아직 하지 않아요.",
-  needs_review: "🔍 근무지나 직무를 알 수 없어서 원문 확인이 필요한 공고예요. 통합공채는 첨부 모집표를 확인해 주세요.",
-  excluded: "🙅 1차에서 제외된 공고예요. 잘못 제외된 게 있는지 점검용으로 보여줘요.",
+  liked: "❤️ 하트를 누른 공고를 모아 뒀어요. 하트를 다시 누르면 빠져요.",
+  skipped: "🙅 관심없음으로 넘긴 공고예요. '되돌리기'를 누르면 새 공고로 돌아가요.",
 };
 const CHEERS = ["좋은 소식이 곧 올 거예요 🍀", "봉원이의 빛나는 커리어를 응원해요 ✨", "차근차근, 반드시 붙을 거예요 🔌", "오늘의 공고, 꼼꼼히 챙겨볼게요 📋", "합격 소식 기다릴게요 🎉"];
-const SUM_TITLE = { candidate: "봉원이님의 새 공고", needs_review: "확인이 필요한 공고", excluded: "1차에서 제외된 공고" };
+const SUM_TITLE = { candidate: "봉원이님이 아직 안 본 새 공고", liked: "봉원이님의 찜 보관함", skipped: "관심없음으로 넘긴 공고" };
+const SEC_TITLE = { candidate: "✨ 새로 들어온 공고", liked: "❤️ 찜한 공고", skipped: "🙅 관심없는 공고" };
 const PUBLIC_SOURCES = new Set(["alio", "cleaneye", "gojobs", "gyeongnam"]);
 const REGION_LABEL = { core: "핵심지역", adjacent: "인접지역", unknown: "근무지 확인 필요", out: "대상 외" };
 const SOURCE_LABEL = { alio: "잡알리오", cleaneye: "클린아이", gojobs: "나라일터", gyeongnam: "경남 일자리정보", saramin: "사람인", giba: "경남일자리포털", work24: "고용24" };
@@ -32,6 +33,7 @@ function siteUpdated(r) {
 }
 
 let fb = {}; let cfg; let user = null; let current = "candidate"; let rows = [];
+let marks = {};   // 공고ID → { s: "like" | "skip", at }
 
 async function boot() {
   try {
@@ -51,7 +53,7 @@ async function boot() {
   auth.onAuthStateChanged(fb.authInst, (u) => {
     user = u;
     show("login", !u); show("app", !!u);
-    if (u) { selectTab("candidate"); }
+    if (u) { loadMarks().then(handleDeepLink); }
   });
 
   $("login-form").addEventListener("submit", async (e) => {
@@ -87,13 +89,67 @@ function selectTab(tab) {
   loadList(tab);
 }
 
-async function loadList(status) {
+// ── 찜·관심없음 ──
+async function loadMarks() {
+  const { doc, getDoc } = fb.fs;
+  try {
+    const snap = await getDoc(doc(fb.db, "marks", user.uid));
+    marks = (snap.exists() && snap.data().items) || {};
+  } catch { marks = {}; }
+}
+const markOf = (id) => marks[id]?.s || null;
+async function setMark(id, s) {
+  const { doc, setDoc, serverTimestamp, deleteField } = fb.fs;
+  if (s) marks[id] = { s, at: new Date().toISOString() }; else delete marks[id];
+  try {
+    await setDoc(doc(fb.db, "marks", user.uid), { items: { [id]: s ? { s, at: serverTimestamp() } : deleteField() } }, { merge: true });
+    toast(s === "like" ? "❤️ 보관함에 담았어요" : s === "skip" ? "🙅 관심없음으로 넘겼어요" : "↩️ 새 공고로 되돌렸어요");
+  } catch (err) { toast(`저장 실패: ${err.code || err.message}`); }
+}
+function toast(msg) {
+  let t = $("toast");
+  if (!t) { t = document.createElement("div"); t.id = "toast"; t.className = "toast"; document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add("on");
+  clearTimeout(toast._h); toast._h = setTimeout(() => t.classList.remove("on"), 1800);
+}
+
+// 알림을 눌러 들어온 경우: /?p=공고ID(&act=like|skip)
+async function handleDeepLink() {
+  const q = new URLSearchParams(location.search);
+  const pid = q.get("p"); const act = q.get("act");
+  history.replaceState(null, "", "/");
+  selectTab("candidate");
+  if (!pid) return;
+  if (act === "like" || act === "skip") await setMark(pid, act);
+  await openDetailById(pid);
+}
+
+async function fetchByIds(ids) {
+  const { collection, query, where, documentId, getDocs } = fb.fs;
+  const out = [];
+  for (let i = 0; i < ids.length; i += 30) {
+    const snap = await getDocs(query(collection(fb.db, "postings"), where(documentId(), "in", ids.slice(i, i + 30))));
+    snap.docs.forEach((d) => out.push({ id: d.id, ...d.data() }));
+  }
+  return out;
+}
+
+async function loadList(tab) {
   const { collection, query, where, orderBy, limit, getDocs } = fb.fs;
   $("list").innerHTML = '<li class="muted center">불러오는 중…</li>';
   try {
-    const q = query(collection(fb.db, "postings"), where("filter_status", "==", status), orderBy("first_seen", "desc"), limit(200));
-    const snap = await getDocs(q);
-    rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    if (tab === "candidate") {
+      const q = query(collection(fb.db, "postings"), where("filter_status", "==", "candidate"), orderBy("first_seen", "desc"), limit(300));
+      const snap = await getDocs(q);
+      rows = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((r) => !markOf(r.id));
+    } else {
+      const want = tab === "liked" ? "like" : "skip";
+      const ids = Object.keys(marks).filter((id) => marks[id].s === want);
+      const got = await fetchByIds(ids);
+      const at = (id) => String(marks[id]?.at?.seconds ?? marks[id]?.at ?? "");
+      rows = got.sort((a, b) => at(b.id).localeCompare(at(a.id)));
+    }
+    if (current !== tab) return;
     render();
   } catch (err) {
     $("list").innerHTML = `<li class="error">불러오기 실패: ${esc(err.code || err.message)}<br><span class="small">권한이 없다면 README의 'allowedUsers 등록'을 확인해 주세요.</span></li>`;
@@ -119,10 +175,13 @@ function render() {
   $("sum-count").textContent = `${list.length}건`;
   $("sum-delta").innerHTML = current === "candidate"
     ? `<span class="up">▲ 오늘 ${fresh}건 새로 찾았어요</span>${soon ? ` <span class="soon">⏰ 마감 임박 ${soon}건</span>` : ""}`
-    : `<span class="muted">${current === "needs_review" ? "원문을 한 번 확인해 주세요 🙏" : "혹시 잘못 빠진 공고가 있는지 점검용이에요 👀"}</span>`;
+    : current === "liked"
+      ? (soon ? `<span class="soon">⏰ 마감 3일 안 남은 찜 ${soon}건, 서둘러요!</span>` : '<span class="up">차근차근 지원해 봐요 💪</span>')
+      : '<span class="muted">혹시 마음이 바뀌면 되돌릴 수 있어요 👀</span>';
   show("banner", current === "candidate");
   $("hero-cheer").textContent = CHEERS[new Date().getDate() % CHEERS.length];
-  $("sec-title").textContent = { candidate: "✨ 새로 들어온 공고", needs_review: "🔍 확인이 필요한 공고", excluded: "🙅 제외된 공고" }[current] || "공고";
+  $("sec-title").textContent = SEC_TITLE[current] || "공고";
+  $("empty").innerHTML = { candidate: "새 공고를 다 확인했어요 🌱<br><span class=\"small\">10분마다 새로 찾아보고 있어요!</span>", liked: "아직 찜한 공고가 없어요 🤍<br><span class=\"small\">마음에 드는 공고에 하트를 눌러 보세요</span>", skipped: "관심없음으로 넘긴 공고가 없어요 🙂" }[current] || "";
   $("list").innerHTML = list.map((r) => {
     const d = daysLeft(r.deadline);
     const dl = r.deadline ? `<span class="chip ${d !== null && d <= 2 ? "hot" : ""}">⏰ ${esc(r.deadline.slice(5).replace("-", "/"))} 마감${d !== null && d >= 0 ? ` · D-${d}` : d < 0 ? " · 마감됨" : ""}</span>` : '<span class="chip">⏰ 마감일 미기재</span>';
@@ -133,20 +192,42 @@ function render() {
     return `<li class="item" data-id="${esc(r.id)}">
       <div class="row"><span class="avatar">${av}</span><div class="body"><div class="co">${esc(r.company || "기관명 미기재")} · ${esc((r.sources || []).map((s) => SOURCE_LABEL[s.source] || s.source).join(", "))}${siteUpdated(r) ? ` · ${esc(siteUpdated(r))}` : ""}</div>
       <div class="ti">${esc(r.title)}</div></div>${pill}</div>
+      <button class="heart ${markOf(r.id) === "like" ? "on" : ""}" data-heart="${esc(r.id)}" aria-label="찜">${markOf(r.id) === "like" ? "❤️" : "🤍"}</button>
       <div class="meta"><span class="chip ${r.region_status === "unknown" ? "warn" : "region"}">📍 ${reg}</span>${dl}${kws}${r.is_unified_recruit ? '<span class="chip warn">📎 통합공채·첨부 확인</span>' : ""}</div>
     </li>`;
   }).join("");
   document.querySelectorAll(".item").forEach((li) => li.addEventListener("click", () => openDetail(li.dataset.id)));
+  document.querySelectorAll("[data-heart]").forEach((b) => b.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    const id = b.dataset.heart; const on = markOf(id) === "like";
+    await setMark(id, on ? null : "like");
+    if (current === "candidate" || (current === "liked" && on)) rows = rows.filter((r) => r.id !== id);
+    render();
+  }));
+}
+
+async function openDetailById(id) {
+  let r = rows.find((x) => x.id === id);
+  if (!r) {
+    const { doc, getDoc } = fb.fs;
+    try { const snap = await getDoc(doc(fb.db, "postings", id)); if (snap.exists()) r = { id: snap.id, ...snap.data() }; } catch {}
+  }
+  if (r) { if (!rows.find((x) => x.id === id)) rows.push(r); openDetail(id); } else toast("공고를 찾지 못했어요");
 }
 
 function openDetail(id) {
   const r = rows.find((x) => x.id === id); if (!r) return;
+  const m = markOf(id);
   const v = (x) => (x ? esc(x) : '<span class="muted">미기재</span>');
   const links = (r.sources || []).filter((s) => s.url);
   const main = r.url || links[0]?.url;
   $("detail").innerHTML = `
     <button class="secondary" id="back">← 목록으로</button>
     <h2 style="margin-top:12px">${esc(r.title)}</h2>
+    <div class="mark-bar">
+      <button class="mark like ${m === "like" ? "on" : ""}" data-mark="like">${m === "like" ? "❤️ 찜했어요" : "🤍 찜하기"}</button>
+      <button class="mark skip ${m === "skip" ? "on" : ""}" data-mark="skip">${m === "skip" ? "↩️ 되돌리기" : "🙅 관심없음"}</button>
+    </div>
     <dl>
       <dt>기관·회사</dt><dd>${v(r.company)}</dd>
       <dt>모집분야</dt><dd>${v(r.job_field)}</dd>
@@ -166,7 +247,12 @@ function openDetail(id) {
     ${links.length > 1 ? links.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" class="small">${esc(SOURCE_LABEL[s.source] || s.source)}에서 보기</a>`).join(" · ") : ""}
   `;
   show("list-view", false); show("detail", true);
-  $("back").addEventListener("click", () => { show("detail", false); show("list-view", true); });
+  $("back").addEventListener("click", () => { show("detail", false); show("list-view", true); loadList(current); });
+  document.querySelectorAll("[data-mark]").forEach((b) => b.addEventListener("click", async () => {
+    const want = b.dataset.mark; const cur = markOf(id);
+    await setMark(id, cur === want ? null : want);
+    openDetail(id);
+  }));
   window.scrollTo(0, 0);
 }
 
@@ -206,7 +292,7 @@ async function enablePush() {
     if (perm !== "granted") { updatePushStatus(); return; }
     const msg = await import(sdk("messaging"));
     if (!(await msg.isSupported())) { el.textContent = "이 환경에서는 Firebase 웹 푸시가 지원되지 않아요(확인 필요)."; return; }
-    const reg = await navigator.serviceWorker.register("/firebase-messaging-sw.js");
+    const reg = await navigator.serviceWorker.register("/sw.js");  // 푸시 처리도 sw.js 안에 함께 있음
     const token = await msg.getToken(msg.getMessaging(fb.app), { vapidKey: cfg.vapidKey, serviceWorkerRegistration: reg });
     if (!token) { el.textContent = "푸시 토큰을 받지 못했어요(확인 필요)."; return; }
     const { doc, setDoc, serverTimestamp } = fb.fs;
