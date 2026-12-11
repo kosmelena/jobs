@@ -15,6 +15,8 @@ const TAB_NOTICE = {
 const CHEERS = ["좋은 소식이 곧 올 거예요 🍀", "봉원이의 빛나는 커리어를 응원해요 ✨", "차근차근, 반드시 붙을 거예요 🔌", "오늘의 공고, 꼼꼼히 챙겨볼게요 📋", "합격 소식 기다릴게요 🎉"];
 const SUM_TITLE = { candidate: "봉원이님이 아직 안 본 새 공고", liked: "봉원이님의 찜 보관함", skipped: "관심없음으로 넘긴 공고" };
 const SEC_TITLE = { candidate: "✨ 새로 들어온 공고", liked: "❤️ 찜한 공고", skipped: "🙅 관심없는 공고" };
+// 목록 하트: 비어 있는 빨간 테두리 하트, 누르면 빨갛게 채워짐(.on)
+const HEART_SVG = '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 20.6l-1.3-1.2C5.6 14.8 2.5 12 2.5 8.6 2.5 5.8 4.7 3.6 7.5 3.6c1.6 0 3.1.7 4.5 2 1.4-1.3 2.9-2 4.5-2 2.8 0 5 2.2 5 5 0 3.4-3.1 6.2-8.2 10.8L12 20.6z"/></svg>';
 const PUBLIC_SOURCES = new Set(["alio", "cleaneye", "gojobs", "gyeongnam"]);
 const REGION_LABEL = { core: "핵심지역", adjacent: "인접지역", unknown: "근무지 확인 필요", out: "대상 외" };
 const SOURCE_LABEL = { alio: "잡알리오", cleaneye: "클린아이", gojobs: "나라일터", gyeongnam: "경남 일자리정보", saramin: "사람인", giba: "경남일자리포털", work24: "고용24" };
@@ -181,10 +183,10 @@ function render() {
   show("banner", current === "candidate");
   $("hero-cheer").textContent = CHEERS[new Date().getDate() % CHEERS.length];
   $("sec-title").textContent = SEC_TITLE[current] || "공고";
-  $("empty").innerHTML = { candidate: "새 공고를 다 확인했어요 🌱<br><span class=\"small\">10분마다 새로 찾아보고 있어요!</span>", liked: "아직 찜한 공고가 없어요 🩷<br><span class=\"small\">마음에 드는 공고에 하트를 눌러 보세요</span>", skipped: "관심없음으로 넘긴 공고가 없어요 🙂" }[current] || "";
+  $("empty").innerHTML = { candidate: "새 공고를 다 확인했어요 🌱<br><span class=\"small\">10분마다 새로 찾아보고 있어요!</span>", liked: "아직 찜한 공고가 없어요 🤍<br><span class=\"small\">마음에 드는 공고에 하트를 눌러 보세요</span>", skipped: "관심없음으로 넘긴 공고가 없어요 🙂" }[current] || "";
   $("list").innerHTML = list.map((r) => {
     const d = daysLeft(r.deadline);
-    const dl = r.deadline ? `<span class="chip ${d !== null && d <= 2 ? "hot" : ""}">⏰ ${esc(r.deadline.slice(5).replace("-", "/"))} 마감${d !== null && d >= 0 ? ` · D-${d}` : d < 0 ? " · 마감됨" : ""}</span>` : '<span class="chip">⏰ 마감일 미기재</span>';
+    const _dl = r.deadline ? `<span class="chip ${d !== null && d <= 2 ? "hot" : ""}">⏰ ${esc(r.deadline.slice(5).replace("-", "/"))} 마감${d !== null && d >= 0 ? ` · D-${d}` : d < 0 ? " · 마감됨" : ""}</span>` : '<span class="chip">⏰ 마감일 미기재</span>';
     const reg = r.matched_region ? esc(r.matched_region) : REGION_LABEL[r.region_status] || "근무지 확인 필요";
     const kws = (r.matched_keywords || []).slice(0, 2).map((k) => `<span class="chip ok">⚡ ${esc(k)}</span>`).join("");
     const pill = d === null ? '<span class="pill gray">상시</span>' : d < 0 ? '<span class="pill gray">마감</span>' : `<span class="pill ${d <= 3 ? "sun" : "mint"}">D-${d}</span>`;
@@ -192,16 +194,25 @@ function render() {
     return `<li class="item" data-id="${esc(r.id)}">
       <div class="row"><span class="avatar">${av}</span><div class="body"><div class="co">${esc(r.company || "기관명 미기재")} · ${esc((r.sources || []).map((s) => SOURCE_LABEL[s.source] || s.source).join(", "))}${siteUpdated(r) ? ` <span class="when">${esc(siteUpdated(r))}</span>` : ""}</div>
       <div class="ti">${esc(r.title)}</div></div>${pill}</div>
-      <button class="heart ${markOf(r.id) === "like" ? "on" : ""}" data-heart="${esc(r.id)}" aria-label="찜">${markOf(r.id) === "like" ? "❤️" : "🩷"}</button>
-      <div class="meta"><span class="chip ${r.region_status === "unknown" ? "warn" : "region"}">📍 ${reg}</span>${dl}${kws}${r.is_unified_recruit ? '<span class="chip warn">📎 통합공채·첨부 확인</span>' : ""}</div>
+      <button class="heart ${markOf(r.id) === "like" ? "on" : ""}" data-heart="${esc(r.id)}" aria-label="찜">${HEART_SVG}</button>
+      <div class="meta"><span class="chip ${r.region_status === "unknown" ? "warn" : "region"}">📍 ${reg}</span>${kws}${r.is_unified_recruit ? '<span class="chip warn">📎 통합공채·첨부 확인</span>' : ""}</div>
     </li>`;
   }).join("");
   document.querySelectorAll(".item").forEach((li) => li.addEventListener("click", () => openDetail(li.dataset.id)));
   document.querySelectorAll("[data-heart]").forEach((b) => b.addEventListener("click", async (e) => {
     e.stopPropagation();
     const id = b.dataset.heart; const on = markOf(id) === "like";
-    await setMark(id, on ? null : "like");
-    if (current === "candidate" || (current === "liked" && on)) rows = rows.filter((r) => r.id !== id);
+    const li = b.closest(".item");
+    b.classList.toggle("on", !on);           // 빈 하트 → 빨갛게 채워짐(또는 반대)
+    const save = setMark(id, on ? null : "like");
+    const leaves = current === "candidate" || (current === "liked" && on);
+    if (leaves && li) {                       // 잠깐 채워진 하트를 보여 준 뒤 카드가 밀려나며 보관함으로
+      await new Promise((ok) => setTimeout(ok, 450));
+      li.classList.add("leaving");
+      await new Promise((ok) => setTimeout(ok, 300));
+    }
+    await save;
+    if (leaves) rows = rows.filter((r) => r.id !== id);
     render();
   }));
 }
@@ -244,7 +255,7 @@ function openDetail(id) {
   `;
   $("detail").insertAdjacentHTML("beforeend", `
     <div class="mark-bar">
-      <button class="mark like ${m === "like" ? "on" : ""}" data-mark="like">${m === "like" ? "❤️ 찜했어요" : "🩷 찜하기"}</button>
+      <button class="mark like ${m === "like" ? "on" : ""}" data-mark="like">${m === "like" ? "❤️ 찜했어요" : "❤️ 찜하기"}</button>
       <button class="mark skip ${m === "skip" ? "on" : ""}" data-mark="skip">${m === "skip" ? "↩️ 되돌리기" : "🙅 관심없음"}</button>
     </div>`);
   const wasOpen = !$("detail").hidden;
