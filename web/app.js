@@ -41,7 +41,17 @@ async function boot() {
   $("login-form").addEventListener("submit", async (e) => {
     e.preventDefault(); $("login-error").textContent = "";
     try { await auth.signInWithEmailAndPassword(fb.authInst, $("email").value, $("password").value); }
-    catch (err) { $("login-error").textContent = "로그인 실패: 이메일·비밀번호를 확인해 주세요."; }
+    catch (err) {
+      const why = {
+        "auth/invalid-credential": "이메일 또는 비밀번호가 맞지 않아요(또는 Firebase에 등록되지 않은 계정).",
+        "auth/wrong-password": "비밀번호가 맞지 않아요.",
+        "auth/user-not-found": "Firebase에 등록되지 않은 이메일이에요.",
+        "auth/operation-not-allowed": "Firebase에서 이메일/비밀번호 로그인이 꺼져 있어요.",
+        "auth/too-many-requests": "시도가 너무 많아 잠시 막혔어요. 몇 분 뒤 다시 해 주세요.",
+        "auth/unauthorized-domain": "이 주소가 Firebase 승인 도메인에 없어요.",
+      }[err.code] || "";
+      $("login-error").textContent = `로그인 실패 (${err.code || err.message}) ${why}`;
+    }
   });
   $("logout").addEventListener("click", () => auth.signOut(fb.authInst));
   document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => selectTab(b.dataset.tab)));
