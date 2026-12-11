@@ -1,10 +1,9 @@
 # 예약 수집. GitHub 예약 실행은 몇 분~수십 분 늦거나 건너뛸 수 있다(보장 아님).
-# 비공개 저장소는 Actions 무료 사용 시간이 정해져 있어 기본값을 30분 간격으로 두었다(README '비용' 참고).
-# 10분으로 바꾸려면 아래 cron 을 "*/10 * * * *" 로 고친다.
+# 공개 저장소라 Actions 표준 실행기는 무료 → 10분 간격.
 name: collect
 on:
   schedule:
-    - cron: "*/30 * * * *"
+    - cron: "*/10 * * * *"
   workflow_dispatch:
     inputs:
       force:
