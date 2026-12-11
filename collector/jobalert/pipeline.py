@@ -63,6 +63,8 @@ def process_source(store: Store, source: Source, force: bool = False) -> dict:
         return stats
 
     index = store.load_index(source.name)
+    # 1) 바뀐 것만 고르기
+    todo = []
     for p in result.postings:
         apply_first_filter(p, result.extra_codes.get(p.source_id))
         stats[p.filter_status] += 1
@@ -71,8 +73,13 @@ def process_source(store: Store, source: Source, force: bool = False) -> dict:
         if known and known[1] == h:
             stats["unchanged"] += 1
             continue
-        doc_id = known[0] if known else dedup.fingerprint(p)
-        existing = store.get_posting(doc_id)
+        todo.append((p, h, known, known[0] if known else dedup.fingerprint(p)))
+
+    # 2) 기존 문서를 한 번에 읽고(묶음 요청), 합친 결과를 한 번에 저장(묶음 쓰기)
+    existing_map = store.get_postings(list({t[3] for t in todo})) if todo else {}
+    pending: dict[str, dict] = {}
+    for p, h, known, doc_id in todo:
+        existing = pending.get(doc_id) or existing_map.get(doc_id)
         doc = _merge(existing, p, h, started)
         if existing is None:
             stats["new"] += 1
@@ -80,8 +87,10 @@ def process_source(store: Store, source: Source, force: bool = False) -> dict:
             stats["merged"] += 1     # 다른 출처에서 이미 본 공고 → 하나로 묶음(새 알림 없음)
         else:
             stats["updated"] += 1
-        store.put_posting(doc_id, doc)
+        pending[doc_id] = doc
         index[p.source_id] = [doc_id, h]
+    if pending:
+        store.put_postings(pending)
     store.save_index(source.name, index)
 
     state.update({"last_success": started, "last_error": None, "consecutive_failures": 0,
@@ -140,7 +149,12 @@ def run_all(store: Store, sources: list[Source], force: bool = False) -> dict:
         per_source = []
         for s in sources:
             try:
-                per_source.append(process_source(store, s, force))
+                t0 = datetime.now(KST)
+                st = process_source(store, s, force)
+                per_source.append(st)
+                print(f"[{s.name}] {st.get('status')} 받음 {st.get('fetched', 0)} · 새 {st.get('new', 0)} · "
+                      f"변경 {st.get('updated', 0)} · 묶음 {st.get('merged', 0)} · "
+                      f"{(datetime.now(KST) - t0).seconds}초 {st.get('message', '')}", flush=True)
             except Exception as e:  # 저장 단계 오류도 다른 출처에 영향 없게
                 per_source.append({"source": s.name, "status": "error", "message": mask(f"{type(e).__name__}: {e}")[:500]})
         log = {"started": started, "finished": now_iso(), "sources": per_source}

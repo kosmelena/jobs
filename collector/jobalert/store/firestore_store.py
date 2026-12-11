@@ -44,6 +44,27 @@ class FirestoreStore:
     def put_posting(self, doc_id, data):
         self.db.collection("postings").document(doc_id).set(data)
 
+    def get_postings(self, doc_ids):
+        """여러 문서를 300개씩 묶어 한 번에 읽는다."""
+        col = self.db.collection("postings")
+        out = {}
+        for i in range(0, len(doc_ids), 300):
+            refs = [col.document(d) for d in doc_ids[i:i + 300]]
+            for snap in self.db.get_all(refs):
+                if snap.exists:
+                    out[snap.id] = snap.to_dict()
+        return out
+
+    def put_postings(self, docs):
+        """400개씩 묶어 한 번에 쓴다(Firestore 묶음 쓰기 한도 500)."""
+        col = self.db.collection("postings")
+        items = list(docs.items())
+        for i in range(0, len(items), 400):
+            batch = self.db.batch()
+            for doc_id, data in items[i:i + 400]:
+                batch.set(col.document(doc_id), data)
+            batch.commit()
+
     def get_state(self, source):
         snap = self.db.collection("source_state").document(source).get()
         return (snap.to_dict() or {}) if snap.exists else {}
