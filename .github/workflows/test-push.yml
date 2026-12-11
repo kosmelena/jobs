@@ -1,0 +1,17 @@
+# 테스트 알림 1건 보내기 (1단계에서는 이것만 보냄). Actions 탭 → test-push → Run workflow
+name: test-push
+on: workflow_dispatch
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: { run: { working-directory: collector } }
+    env:
+      FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+      FIRESTORE_ENABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - run: python -m jobalert.notify test | tee -a "$GITHUB_STEP_SUMMARY"

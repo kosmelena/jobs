@@ -1,0 +1,13 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "postings",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "filter_status", "order": "ASCENDING" },
+        { "fieldPath": "first_seen", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

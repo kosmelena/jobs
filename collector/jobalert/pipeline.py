@@ -1,0 +1,150 @@
+"""수집 한 번 실행: 출처별 수집 → 표준화 → 1차 거르기 → 중복 제거·저장 → 실행 기록."""
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import datetime, timedelta, timezone
+
+from . import dedup
+from .filters import apply_first_filter
+from .models import Posting
+from .sources.base import Source, mask
+from .store.base import Store
+
+KST = timezone(timedelta(hours=9))
+
+# 출처별 최소 실행 간격(분). 예약은 10분마다 돌지만 호출 한도를 아끼기 위해 출처마다 다르게 둔다.
+MIN_INTERVAL = {"alio": 10, "gojobs": 30, "cleaneye": 30, "gyeongnam": 60}
+
+# 내용이 바뀌었는지 볼 때 비교하는 칸
+_WATCHED = ["title", "company", "deadline", "work_region", "job_field", "employment_type", "salary", "url"]
+
+
+def now_iso() -> str:
+    return datetime.now(KST).isoformat(timespec="seconds")
+
+
+def content_hash(p: Posting) -> str:
+    raw = json.dumps({k: getattr(p, k) for k in _WATCHED}, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def _due(store: Store, source: Source, force: bool) -> bool:
+    if force:
+        return True
+    last = store.get_state(source.name).get("last_attempt")
+    if not last:
+        return True
+    gap = timedelta(minutes=MIN_INTERVAL.get(source.name, 10) - 1)
+    return datetime.now(KST) - datetime.fromisoformat(last) >= gap
+
+
+def process_source(store: Store, source: Source, force: bool = False) -> dict:
+    stats = {"source": source.name, "status": "skipped", "message": "", "fetched": 0,
+             "new": 0, "updated": 0, "unchanged": 0, "merged": 0,
+             "candidate": 0, "needs_review": 0, "excluded": 0}
+    state = store.get_state(source.name)
+    if not _due(store, source, force):
+        stats["message"] = "실행 간격 전 — 건너뜀"
+        return stats
+
+    started = now_iso()
+    result = source.run()
+    stats["status"] = result.status
+    stats["message"] = result.message
+    stats["fetched"] = result.raw_count
+    state.update({"label": source.label, "last_attempt": started, "last_status": result.status,
+                  "verified": source.verified})
+    if result.status != "ok":
+        if result.status == "error":
+            state["last_error"] = mask(result.message)[:500]
+            state["consecutive_failures"] = state.get("consecutive_failures", 0) + 1
+        store.put_state(source.name, state)
+        return stats
+
+    index = store.load_index(source.name)
+    for p in result.postings:
+        apply_first_filter(p, result.extra_codes.get(p.source_id))
+        stats[p.filter_status] += 1
+        h = content_hash(p)
+        known = index.get(p.source_id)
+        if known and known[1] == h:
+            stats["unchanged"] += 1
+            continue
+        doc_id = known[0] if known else dedup.fingerprint(p)
+        existing = store.get_posting(doc_id)
+        doc = _merge(existing, p, h, started)
+        if existing is None:
+            stats["new"] += 1
+        elif not known:
+            stats["merged"] += 1     # 다른 출처에서 이미 본 공고 → 하나로 묶음(새 알림 없음)
+        else:
+            stats["updated"] += 1
+        store.put_posting(doc_id, doc)
+        index[p.source_id] = [doc_id, h]
+    store.save_index(source.name, index)
+
+    state.update({"last_success": started, "last_error": None, "consecutive_failures": 0,
+                  "last_count": result.raw_count})
+    store.put_state(source.name, state)
+    return stats
+
+
+def _merge(existing: dict | None, p: Posting, h: str, seen_at: str) -> dict:
+    ref = {"source": p.source, "source_id": p.source_id, "url": p.url, "last_seen": seen_at}
+    if existing is None:
+        doc = p.to_dict()
+        doc.update({
+            "sources": [dict(ref, first_seen=seen_at)],
+            "first_seen": seen_at, "last_seen": seen_at, "content_hash": h,
+            "changes": [],
+            # 1단계: 운영 알림은 보내지 않는다. 2차 판정 후 'pending' → 'queued' 로 바뀐다.
+            "notify_state": "not_sent",
+        })
+        return doc
+
+    doc = dict(existing)
+    sources = [s for s in doc.get("sources", []) if not (s["source"] == p.source and s["source_id"] == p.source_id)]
+    prev = next((s for s in doc.get("sources", []) if s["source"] == p.source and s["source_id"] == p.source_id), None)
+    sources.append(dict(ref, first_seen=(prev or {}).get("first_seen", seen_at)))
+    doc["sources"] = sources
+    doc["last_seen"] = seen_at
+
+    # 같은 출처에서 내용이 바뀐 경우 변경 이력 기록
+    if prev is not None:
+        changed = {k: [existing.get(k), getattr(p, k)] for k in _WATCHED if existing.get(k) != getattr(p, k)}
+        if changed:
+            doc.setdefault("changes", []).append({"at": seen_at, "fields": changed})
+            doc["changes"] = doc["changes"][-10:]
+            for k, (_, new) in changed.items():
+                doc[k] = new
+            # 필터 결과도 새 내용 기준으로 갱신
+            for k in ("filter_status", "filter_reason", "region_status", "matched_region", "matched_keywords",
+                      "is_unified_recruit"):
+                doc[k] = getattr(p, k)
+    else:
+        # 다른 출처의 같은 공고: 비어 있던 칸만 채운다(있는 값은 덮어쓰지 않음)
+        for k, v in p.to_dict().items():
+            if doc.get(k) in (None, "", []) and v not in (None, "", []):
+                doc[k] = v
+    doc["content_hash"] = h
+    return doc
+
+
+def run_all(store: Store, sources: list[Source], force: bool = False) -> dict:
+    owner = f"run-{now_iso()}"
+    if not store.acquire_lock(owner):
+        return {"status": "locked", "message": "다른 수집이 실행 중이라 이번 차례는 건너뜀"}
+    try:
+        started = now_iso()
+        per_source = []
+        for s in sources:
+            try:
+                per_source.append(process_source(store, s, force))
+            except Exception as e:  # 저장 단계 오류도 다른 출처에 영향 없게
+                per_source.append({"source": s.name, "status": "error", "message": mask(f"{type(e).__name__}: {e}")[:500]})
+        log = {"started": started, "finished": now_iso(), "sources": per_source}
+        store.add_run_log(log)
+        return log
+    finally:
+        store.release_lock(owner)
