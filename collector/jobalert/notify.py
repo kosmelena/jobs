@@ -73,7 +73,7 @@ def send_test() -> dict:
         title, body = posting_summary(doc)
         data = {"title": f"[테스트] {title}"[:90], "body": body, "posting_id": pid}
     else:
-        data = {"title": "봉원이 취뽀 도우미♥ 테스트", "body": "알림이 잘 도착했어요 (테스트)", "posting_id": ""}
+        data = {"title": "봉원이 취뽀 도우미❤️ 테스트", "body": "알림이 잘 도착했어요 (테스트)", "posting_id": ""}
     results = []
     for t in tokens:
         # 데이터만 보내고, 알림 모양은 앱의 서비스 워커가 만든다(누르면 그 공고 화면으로 이동).

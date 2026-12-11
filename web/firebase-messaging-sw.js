@@ -11,7 +11,7 @@ self.addEventListener("push", (event) => {
   try { payload = event.data ? event.data.json() : {}; } catch { payload = { notification: { body: event.data?.text() } }; }
   const n = payload.notification || {};
   const data = payload.data || {};
-  const title = data.title || n.title || "봉원이 취뽀 도우미♥";
+  const title = data.title || n.title || "봉원이 취뽀 도우미❤️";
   const pid = data.posting_id || "";
   const link = pid ? `/?p=${encodeURIComponent(pid)}` : (payload.fcmOptions?.link || data.link || "/");
   event.waitUntil(self.registration.showNotification(title, {

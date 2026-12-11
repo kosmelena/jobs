@@ -1,4 +1,4 @@
-// 봉원이 취뽀 도우미♥ PWA — 1단계(시험 단계)
+// 봉원이 취뽀 도우미❤️ PWA — 1단계(시험 단계)
 // Firebase SDK 는 공식 CDN(gstatic)에서 불러온다. 버전은 SDK_VERSION 한 곳에서 관리.
 const SDK_VERSION = "13.5.0";
 const sdk = (name) => `https://www.gstatic.com/firebasejs/${SDK_VERSION}/firebase-${name}.js`;
