@@ -18,24 +18,20 @@ LIVE_NOTIFY_IMPLEMENTED = False  # 2단계에서 True
 KST = timezone(timedelta(hours=9))
 
 
-def posting_summary(doc: dict, today: date | None = None) -> tuple[str, str]:
-    """알림 제목·본문(대충 요약). 제목: ⚡ 공고 제목 / 본문: 회사 · 📍지역 · ⏰마감."""
-    today = today or datetime.now(KST).date()
-    title = f"⚡ {doc.get('title') or '새 공고'}"
-    parts = [doc.get("company") or "기관명 미기재"]
-    region = doc.get("matched_region") or doc.get("work_region")
-    if region:
-        parts.append(f"📍{region}")
-    dl = doc.get("deadline")
-    if dl:
-        try:
-            left = (date.fromisoformat(dl) - today).days
-            parts.append(f"⏰{dl[5:].replace('-', '/')} 마감" + (f" D-{left}" if left >= 0 else ""))
-        except ValueError:
-            pass
-    else:
-        parts.append("⏰상시·마감일 미기재")
-    return title[:80], " · ".join(parts)[:150]
+def posting_summary(doc: dict) -> str:
+    """알림 본문(대충 요약).
+
+    아이폰은 알림 '제목'을 한 줄로 자르기 때문에 제목 칸은 비우고, 본문에 몰아 쓴다.
+      1~2줄: 공고 제목
+      3줄:   회사명 · 소재지 · 직무적합도
+    직무적합도 점수는 2단계(AI 판정)에서 채운다. 그 전에는 '준비 중'으로 둔다(지어내지 않음).
+    """
+    title = (doc.get("title") or "새 공고").strip()
+    region = doc.get("matched_region") or doc.get("work_region") or "소재지 미기재"
+    score = doc.get("fit_score")
+    fit = f"적합도 {score}점" if isinstance(score, (int, float)) else "적합도 준비 중"
+    meta = " · ".join([doc.get("company") or "기관명 미기재", f"📍{region}", fit])
+    return f"{title[:70]}\n{meta}"[:180]
 
 
 def _sample_posting() -> tuple[str, dict] | None:
@@ -70,8 +66,7 @@ def send_test() -> dict:
     sample = _sample_posting()
     if sample:
         pid, doc = sample
-        title, body = posting_summary(doc)
-        data = {"title": f"[테스트] {title}"[:90], "body": body, "posting_id": pid}
+        data = {"title": "", "body": "[테스트] " + posting_summary(doc), "posting_id": pid}
     else:
         data = {"title": "봉원이 취뽀 도우미❤️ 테스트", "body": "알림이 잘 도착했어요 (테스트)", "posting_id": ""}
     results = []
@@ -84,7 +79,7 @@ def send_test() -> dict:
         except Exception as e:
             results.append(f"실패({type(e).__name__})")
     # '보냄'은 FCM 서버가 받았다는 뜻. 실제 아이폰 도착 여부는 기기에서 확인해야 한다.
-    return {"status": "FCM 전달 요청 완료(기기 도착은 직접 확인)", "sample": data.get("title"), "results": results}
+    return {"status": "FCM 전달 요청 완료(기기 도착은 직접 확인)", "sample": data.get("body"), "results": results}
 
 
 def main(argv=None) -> int:

@@ -11,7 +11,8 @@ self.addEventListener("push", (event) => {
   try { payload = event.data ? event.data.json() : {}; } catch { payload = { notification: { body: event.data?.text() } }; }
   const n = payload.notification || {};
   const data = payload.data || {};
-  const title = data.title || n.title || "봉원이 취뽀 도우미❤️";
+  // 공고 알림은 제목을 비우고 본문에 '공고 제목 / 회사·소재지·적합도'를 담아 보낸다(아이폰이 제목을 한 줄로 잘라서)
+  const title = "title" in data ? data.title : (n.title || "봉원이 취뽀 도우미❤️");
   const pid = data.posting_id || "";
   const link = pid ? `/?p=${encodeURIComponent(pid)}` : (payload.fcmOptions?.link || data.link || "/");
   event.waitUntil(self.registration.showNotification(title, {
