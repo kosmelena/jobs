@@ -181,7 +181,7 @@ function render() {
   show("banner", current === "candidate");
   $("hero-cheer").textContent = CHEERS[new Date().getDate() % CHEERS.length];
   $("sec-title").textContent = SEC_TITLE[current] || "공고";
-  $("empty").innerHTML = { candidate: "새 공고를 다 확인했어요 🌱<br><span class=\"small\">10분마다 새로 찾아보고 있어요!</span>", liked: "아직 찜한 공고가 없어요 🤍<br><span class=\"small\">마음에 드는 공고에 하트를 눌러 보세요</span>", skipped: "관심없음으로 넘긴 공고가 없어요 🙂" }[current] || "";
+  $("empty").innerHTML = { candidate: "새 공고를 다 확인했어요 🌱<br><span class=\"small\">10분마다 새로 찾아보고 있어요!</span>", liked: "아직 찜한 공고가 없어요 🩷<br><span class=\"small\">마음에 드는 공고에 하트를 눌러 보세요</span>", skipped: "관심없음으로 넘긴 공고가 없어요 🙂" }[current] || "";
   $("list").innerHTML = list.map((r) => {
     const d = daysLeft(r.deadline);
     const dl = r.deadline ? `<span class="chip ${d !== null && d <= 2 ? "hot" : ""}">⏰ ${esc(r.deadline.slice(5).replace("-", "/"))} 마감${d !== null && d >= 0 ? ` · D-${d}` : d < 0 ? " · 마감됨" : ""}</span>` : '<span class="chip">⏰ 마감일 미기재</span>';
@@ -192,7 +192,7 @@ function render() {
     return `<li class="item" data-id="${esc(r.id)}">
       <div class="row"><span class="avatar">${av}</span><div class="body"><div class="co">${esc(r.company || "기관명 미기재")} · ${esc((r.sources || []).map((s) => SOURCE_LABEL[s.source] || s.source).join(", "))}${siteUpdated(r) ? ` <span class="when">${esc(siteUpdated(r))}</span>` : ""}</div>
       <div class="ti">${esc(r.title)}</div></div>${pill}</div>
-      <button class="heart ${markOf(r.id) === "like" ? "on" : ""}" data-heart="${esc(r.id)}" aria-label="찜">${markOf(r.id) === "like" ? "❤️" : "🤍"}</button>
+      <button class="heart ${markOf(r.id) === "like" ? "on" : ""}" data-heart="${esc(r.id)}" aria-label="찜">${markOf(r.id) === "like" ? "❤️" : "🩷"}</button>
       <div class="meta"><span class="chip ${r.region_status === "unknown" ? "warn" : "region"}">📍 ${reg}</span>${dl}${kws}${r.is_unified_recruit ? '<span class="chip warn">📎 통합공채·첨부 확인</span>' : ""}</div>
     </li>`;
   }).join("");
@@ -224,10 +224,7 @@ function openDetail(id) {
   $("detail").innerHTML = `
     <button class="secondary" id="back">← 목록으로</button>
     <h2 style="margin-top:12px">${esc(r.title)}</h2>
-    <div class="mark-bar">
-      <button class="mark like ${m === "like" ? "on" : ""}" data-mark="like">${m === "like" ? "❤️ 찜했어요" : "🤍 찜하기"}</button>
-      <button class="mark skip ${m === "skip" ? "on" : ""}" data-mark="skip">${m === "skip" ? "↩️ 되돌리기" : "🙅 관심없음"}</button>
-    </div>
+
     <dl>
       <dt>기관·회사</dt><dd>${v(r.company)}</dd>
       <dt>모집분야</dt><dd>${v(r.job_field)}</dd>
@@ -245,15 +242,56 @@ function openDetail(id) {
     ${main ? `<a class="button" href="${esc(main)}" target="_blank" rel="noopener noreferrer">채용공고 확인하기 👉</a>` : '<p class="notice">원문 링크가 없어요. 원문 확인 필요.</p>'}
     ${links.length > 1 ? links.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" class="small">${esc(SOURCE_LABEL[s.source] || s.source)}에서 보기</a>`).join(" · ") : ""}
   `;
+  $("detail").insertAdjacentHTML("beforeend", `
+    <div class="mark-bar">
+      <button class="mark like ${m === "like" ? "on" : ""}" data-mark="like">${m === "like" ? "❤️ 찜했어요" : "🩷 찜하기"}</button>
+      <button class="mark skip ${m === "skip" ? "on" : ""}" data-mark="skip">${m === "skip" ? "↩️ 되돌리기" : "🙅 관심없음"}</button>
+    </div>`);
+  const wasOpen = !$("detail").hidden;
   show("list-view", false); show("detail", true);
-  $("back").addEventListener("click", () => { show("detail", false); show("list-view", true); loadList(current); });
+  document.body.classList.add("detail-open");
+  // 뒤로가기(아이폰 왼쪽 끝 쓸기·안드로이드 뒤로 버튼)가 '목록으로'가 되도록 기록을 하나 남긴다
+  if (!wasOpen && !(history.state && history.state.detail)) history.pushState({ detail: id }, "");
+  $("back").addEventListener("click", () => history.back());
   document.querySelectorAll("[data-mark]").forEach((b) => b.addEventListener("click", async () => {
     const want = b.dataset.mark; const cur = markOf(id);
     await setMark(id, cur === want ? null : want);
     openDetail(id);
   }));
-  window.scrollTo(0, 0);
+  if (!wasOpen) window.scrollTo(0, 0);
 }
+
+function closeDetail() {
+  if ($("detail").hidden) return;
+  show("detail", false); show("list-view", true);
+  document.body.classList.remove("detail-open");
+  $("detail").style.transform = "";
+  loadList(current);
+}
+window.addEventListener("popstate", closeDetail);
+
+// 아이폰처럼 화면 왼쪽 끝에서 오른쪽으로 쓸면 뒤로가기
+(() => {
+  let x0 = null, y0 = 0, dx = 0;
+  document.addEventListener("touchstart", (e) => {
+    if ($("detail").hidden || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    if (t.clientX > 28) return;
+    x0 = t.clientX; y0 = t.clientY; dx = 0;
+  }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    if (x0 === null) return;
+    const t = e.touches[0];
+    dx = t.clientX - x0;
+    if (Math.abs(t.clientY - y0) > 60) { x0 = null; $("detail").style.transform = ""; return; }
+    if (dx > 0) $("detail").style.transform = `translateX(${Math.min(dx, window.innerWidth)}px)`;
+  }, { passive: true });
+  document.addEventListener("touchend", () => {
+    if (x0 === null) return;
+    x0 = null;
+    if (dx > 80) history.back(); else $("detail").style.transform = "";
+  });
+})();
 
 async function loadSettings() {
   updatePushStatus();

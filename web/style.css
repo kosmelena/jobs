@@ -126,12 +126,22 @@ button, .item, a.button, select { touch-action:manipulation; }
   background:transparent; font-size:22px; line-height:40px; }
 .heart.on { animation:pop .25s ease-out; }
 @keyframes pop { 0% { transform:scale(.7); } 70% { transform:scale(1.2); } 100% { transform:none; } }
-.mark-bar { display:flex; gap:8px; margin:14px 0 4px; }
-.mark-bar .mark { margin:0; flex:1; background:#f2f4f6; color:var(--ink); font-size:15px; }
-.mark-bar .mark.like.on { background:#ffe8ec; color:#e8344e; }
-.mark-bar .mark.skip.on { background:var(--primary-soft); color:var(--primary); }
 .toast { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 80px); transform:translate(-50%, 20px); opacity:0;
   background:rgba(25,31,40,.92); color:#fff; font-size:14px; font-weight:600; padding:10px 16px; border-radius:999px; z-index:20;
   transition:all .2s; pointer-events:none; white-space:nowrap; }
 .toast.on { opacity:1; transform:translate(-50%, 0); }
 .item .co .when { color:var(--sub); font-weight:600; }
+
+/* 공고 상세: 아래 고정 버튼바(찜하기 / 관심없음). 상세를 볼 때는 아래 탭바를 숨긴다 */
+body.detail-open .tabs { display:none; }
+body.detail-open main { padding-bottom:calc(env(safe-area-inset-bottom) + 100px); }
+#detail { transition:transform .15s ease-out; }
+.mark-bar { position:fixed; left:0; right:0; bottom:0; z-index:11; display:flex; gap:10px;
+  padding:12px 16px calc(env(safe-area-inset-bottom) + 12px); background:rgba(255,255,255,.96); backdrop-filter:blur(10px);
+  box-shadow:0 -4px 16px rgba(25,31,40,.08); }
+.mark-bar .mark { margin:0; flex:1; height:54px; font-size:17px; font-weight:800; border-radius:16px; color:#fff; }
+.mark-bar .mark.like { background:#ff4f7b; box-shadow:0 6px 14px rgba(255,79,123,.35); }
+.mark-bar .mark.like.on { background:#e8344e; }
+.mark-bar .mark.skip { background:#4e5968; }
+.mark-bar .mark.skip.on { background:var(--primary); }
+@media (min-width:600px) { .mark-bar { max-width:430px; margin:0 auto; } }
