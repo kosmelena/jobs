@@ -105,11 +105,32 @@ def inspect(label: str, url: str, marker: str = "") -> list[str]:
     return out
 
 
+def dry_run(source) -> list[str]:
+    """크롤러를 실제로 한 번 돌려 보고(저장 없이) 결과를 요약한다."""
+    from collections import Counter
+    from .filters import apply_first_filter
+
+    out = [f"## [시험 수집] {source.label}"]
+    r = source.run()
+    out.append(f"- 상태: {r.status} {r.message} · 받은 건수 {r.raw_count} · 표준화 {len(r.postings)}건 "
+               + (f"· 참고: {getattr(source, 'note', '')}" if getattr(source, "note", "") else ""))
+    ps = [apply_first_filter(p) for p in r.postings]
+    out.append("- 1차 거르기: " + ", ".join(f"{k} {v}" for k, v in Counter(p.filter_status for p in ps).items()))
+    out.append("- 근무지 값 예시: " + " | ".join(list(dict.fromkeys(p.work_region or "-" for p in ps))[:12]))
+    for p in [p for p in ps if p.filter_status == "candidate"][:8] + ps[:3]:
+        out.append(f"  - [{p.filter_status}] {p.company} · {p.title} · {p.work_region} · 마감 {p.deadline} · {p.filter_reason}")
+    return out
+
+
 def main() -> int:
+    from .sources import GibaSource, Work24Source
     lines = ["# 크롤링 후보 사이트 점검", ""]
-    for label, url, marker in TARGETS:
+    for label, url, marker in TARGETS[:1]:
         lines += inspect(label, url, marker) + [""]
-        time.sleep(3)  # 사이트 부담을 줄이기 위해 천천히
+    time.sleep(3)
+    lines += dry_run(GibaSource(max_pages=3)) + [""]
+    time.sleep(3)
+    lines += dry_run(Work24Source(keywords=["전기설계", "전기 진주", "전기기사"])) + [""]
     report = "\n".join(lines)
     print(report)
     with open("site_check.md", "w", encoding="utf-8") as f:
