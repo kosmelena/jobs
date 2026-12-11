@@ -85,5 +85,4 @@ def test_posting_summary_for_notification():
 
 def test_notification_title_short():
     from jobalert.notify import notification_title
-    assert notification_title({"matched_region": "진주"}) == "⚡ 진주 새 공고"
-    assert notification_title({}) == "⚡ 새 공고"
+    assert notification_title({"matched_region": "진주"}) == "⚡ New"

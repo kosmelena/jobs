@@ -36,9 +36,8 @@ def posting_summary(doc: dict) -> str:
 
 def notification_title(doc: dict) -> str:
     """알림 맨 윗줄. 아이폰은 이 줄을 한 줄로 자르고, 비우면 앱 이름을 대신 넣는다.
-    그래서 짧고 쓸모 있는 말로: '⚡ 진주 새 공고'."""
-    region = doc.get("matched_region") or ""
-    return f"⚡ {region} 새 공고".replace("  ", " ")
+    그래서 짧게 '⚡ New' 로 쓴다(사용자 요청)."""
+    return "⚡ New"
 
 
 def _sample_posting() -> tuple[str, dict] | None:
