@@ -1,5 +1,5 @@
 // 앱 화면 파일 캐시(오프라인에서도 껍데기는 열리게). 공고 데이터는 캐시하지 않는다.
-const CACHE = "shell-v3";
+const CACHE = "shell-v4";
 const SHELL = ["/", "/index.html", "/style.css", "/app.js", "/manifest.webmanifest", "/icons/icon-192.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => {

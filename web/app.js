@@ -8,10 +8,11 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const show = (id, on = true) => { $(id).hidden = !on; };
 
 const TAB_NOTICE = {
-  candidate: "시험 단계: 지역·키워드로만 1차로 거른 후보예요. 실제 전기 기술직인지 AI 판정(2단계)은 아직 하지 않아요.",
-  needs_review: "근무지나 직무를 알 수 없어서 원문 확인이 필요한 공고예요. 통합공채는 첨부 모집표를 확인해 주세요.",
-  excluded: "1차에서 제외된 공고예요. 잘못 제외된 게 있는지 점검용으로 보여줘요.",
+  candidate: "🧪 시험 단계: 지역·키워드로만 1차로 거른 후보예요. 실제 전기 기술직인지 AI 판정(2단계)은 아직 하지 않아요.",
+  needs_review: "🔍 근무지나 직무를 알 수 없어서 원문 확인이 필요한 공고예요. 통합공채는 첨부 모집표를 확인해 주세요.",
+  excluded: "🙅 1차에서 제외된 공고예요. 잘못 제외된 게 있는지 점검용으로 보여줘요.",
 };
+const CHEERS = ["좋은 소식이 곧 올 거예요 🍀", "봉원이의 빛나는 커리어를 응원해요 ✨", "차근차근, 반드시 붙을 거예요 🔌", "오늘의 공고, 꼼꼼히 챙겨볼게요 📋", "합격 소식 기다릴게요 🎉"];
 const REGION_LABEL = { core: "핵심지역", adjacent: "인접지역", unknown: "근무지 확인 필요", out: "대상 외" };
 const SOURCE_LABEL = { alio: "잡알리오", cleaneye: "클린아이", gojobs: "나라일터", gyeongnam: "경남 일자리정보", saramin: "사람인", giba: "경남일자리포털", work24: "고용24" };
 
@@ -105,15 +106,21 @@ function render() {
   let list = rows.filter((r) => !region || r.region_status === region);
   if (sort === "deadline") list = [...list].sort((a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999"));
   show("empty", list.length === 0);
+  show("hero", current === "candidate");
+  if (current === "candidate") {
+    const soon = list.filter((r) => { const d = daysLeft(r.deadline); return d !== null && d >= 0 && d <= 3; }).length;
+    $("hero-count").textContent = `⚡ 후보 공고 ${list.length}건`;
+    $("hero-cheer").textContent = soon ? `마감 3일 안 남은 공고가 ${soon}건 있어요 ⏰` : CHEERS[new Date().getDate() % CHEERS.length];
+  }
   $("list").innerHTML = list.map((r) => {
     const d = daysLeft(r.deadline);
-    const dl = r.deadline ? `<span class="chip ${d !== null && d <= 2 ? "hot" : ""}">${esc(r.deadline.slice(5).replace("-", "/"))} 마감${d !== null && d >= 0 ? ` · D-${d}` : d < 0 ? " · 마감됨" : ""}</span>` : '<span class="chip">마감일 미기재</span>';
+    const dl = r.deadline ? `<span class="chip ${d !== null && d <= 2 ? "hot" : ""}">⏰ ${esc(r.deadline.slice(5).replace("-", "/"))} 마감${d !== null && d >= 0 ? ` · D-${d}` : d < 0 ? " · 마감됨" : ""}</span>` : '<span class="chip">⏰ 마감일 미기재</span>';
     const reg = r.matched_region ? esc(r.matched_region) : REGION_LABEL[r.region_status] || "근무지 확인 필요";
-    const kws = (r.matched_keywords || []).slice(0, 2).map((k) => `<span class="chip">${esc(k)}</span>`).join("");
+    const kws = (r.matched_keywords || []).slice(0, 2).map((k) => `<span class="chip ok">⚡ ${esc(k)}</span>`).join("");
     return `<li class="item" data-id="${esc(r.id)}">
       <div class="co">${esc(r.company || "기관명 미기재")} · ${esc((r.sources || []).map((s) => SOURCE_LABEL[s.source] || s.source).join(", "))}${updatedAt(r) ? ` · ${updatedAt(r)}` : ""}</div>
       <div class="ti">${esc(r.title)}</div>
-      <div class="meta"><span class="chip ${r.region_status === "unknown" ? "warn" : ""}">${reg}</span>${dl}${kws}${r.is_unified_recruit ? '<span class="chip warn">통합공채·첨부 확인</span>' : ""}</div>
+      <div class="meta"><span class="chip ${r.region_status === "unknown" ? "warn" : "region"}">📍 ${reg}</span>${dl}${kws}${r.is_unified_recruit ? '<span class="chip warn">📎 통합공채·첨부 확인</span>' : ""}</div>
     </li>`;
   }).join("");
   document.querySelectorAll(".item").forEach((li) => li.addEventListener("click", () => openDetail(li.dataset.id)));
@@ -125,7 +132,7 @@ function openDetail(id) {
   const links = (r.sources || []).filter((s) => s.url);
   const main = r.url || links[0]?.url;
   $("detail").innerHTML = `
-    <button class="secondary" id="back">← 목록</button>
+    <button class="secondary" id="back">← 목록으로</button>
     <h2 style="margin-top:12px">${esc(r.title)}</h2>
     <dl>
       <dt>기관·회사</dt><dd>${v(r.company)}</dd>
@@ -141,7 +148,7 @@ function openDetail(id) {
       <dt>업데이트</dt><dd>${v(updatedAt(r))}</dd>
     </dl>
     ${r.summary ? `<details><summary>출처가 제공한 내용</summary><p class="small" style="white-space:pre-wrap">${esc(r.summary)}</p></details>` : ""}
-    ${main ? `<a class="button" href="${esc(main)}" target="_blank" rel="noopener noreferrer">채용공고 확인하기</a>` : '<p class="notice">원문 링크가 없어요. 원문 확인 필요.</p>'}
+    ${main ? `<a class="button" href="${esc(main)}" target="_blank" rel="noopener noreferrer">채용공고 확인하기 👉</a>` : '<p class="notice">원문 링크가 없어요. 원문 확인 필요.</p>'}
     ${links.length > 1 ? links.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" class="small">${esc(SOURCE_LABEL[s.source] || s.source)}에서 보기</a>`).join(" · ") : ""}
   `;
   show("list-view", false); show("detail", true);
