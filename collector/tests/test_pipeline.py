@@ -81,3 +81,9 @@ def test_posting_summary_for_notification():
     assert b == "전기 반장 채용\n(주)한화 · 📍진주 · 적합도 준비 중"
     assert "마감" not in b
     assert posting_summary({"title": "x", "fit_score": 87}).endswith("적합도 87점")
+
+
+def test_notification_title_short():
+    from jobalert.notify import notification_title
+    assert notification_title({"matched_region": "진주"}) == "⚡ 진주 새 공고"
+    assert notification_title({}) == "⚡ 새 공고"
