@@ -17,6 +17,11 @@ service cloud.firestore {
       allow read, write: if allowed() && request.auth.uid == uid;
     }
 
+    // 찜(❤️)·관심없음 표시: 본인 문서만 읽고 쓰기. { items: { 공고ID: { s: "like"|"skip", at } } }
+    match /marks/{uid} {
+      allow read, write: if allowed() && request.auth.uid == uid;
+    }
+
     // 그 밖(allowedUsers, source_index, system 등)은 앱에서 접근 불가
     match /{document=**} { allow read, write: if false; }
   }

@@ -73,3 +73,14 @@ def test_new_postings_not_notified_in_stage1(tmp_path):
     doc = next(iter(store.all_postings().values()))
     assert doc["notify_state"] == "not_sent"
     assert doc["job_class"] == "pending"
+
+
+def test_posting_summary_for_notification():
+    from datetime import date
+    from jobalert.notify import posting_summary
+    t, b = posting_summary({"title": "전기 반장 채용", "company": "(주)한화", "matched_region": "진주", "deadline": "2026-12-13"},
+                           today=date(2026, 12, 11))
+    assert t == "⚡ 전기 반장 채용"
+    assert b == "(주)한화 · 📍진주 · ⏰12/13 마감 D-2"
+    _, b2 = posting_summary({"title": "x"}, today=date(2026, 12, 11))
+    assert "상시" in b2
