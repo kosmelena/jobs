@@ -10,7 +10,7 @@ self.addEventListener("push", (event) => {
   try { payload = event.data ? event.data.json() : {}; } catch { payload = { notification: { body: event.data?.text() } }; }
   const n = payload.notification || {};
   const data = payload.data || {};
-  const title = n.title || data.title || "채용 알림";
+  const title = n.title || data.title || "봉원이 취뽀 도우미♥";
   const link = payload.fcmOptions?.link || data.link || "/";
   event.waitUntil(self.registration.showNotification(title, {
     body: n.body || data.body || "",
