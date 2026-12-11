@@ -1,0 +1,15 @@
+# 크롤링 후보 사이트 구조 점검: Actions 탭 → check-sites → Run workflow
+name: check-sites
+on: workflow_dispatch
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults: { run: { working-directory: collector } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests
+      - run: python -m jobalert.check_sites
+      - run: cat site_check.md >> "$GITHUB_STEP_SUMMARY"
