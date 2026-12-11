@@ -1,4 +1,4 @@
-// 전기 채용 알림 PWA — 1단계(시험 단계)
+// 봉원이 취뽀 도우미♥ PWA — 1단계(시험 단계)
 // Firebase SDK 는 공식 CDN(gstatic)에서 불러온다. 버전은 SDK_VERSION 한 곳에서 관리.
 const SDK_VERSION = "13.5.0";
 const sdk = (name) => `https://www.gstatic.com/firebasejs/${SDK_VERSION}/firebase-${name}.js`;
@@ -13,7 +13,17 @@ const TAB_NOTICE = {
   excluded: "1차에서 제외된 공고예요. 잘못 제외된 게 있는지 점검용으로 보여줘요.",
 };
 const REGION_LABEL = { core: "핵심지역", adjacent: "인접지역", unknown: "근무지 확인 필요", out: "대상 외" };
-const SOURCE_LABEL = { alio: "잡알리오", cleaneye: "클린아이", gojobs: "나라일터", gyeongnam: "경남 일자리정보", saramin: "사람인" };
+const SOURCE_LABEL = { alio: "잡알리오", cleaneye: "클린아이", gojobs: "나라일터", gyeongnam: "경남 일자리정보", saramin: "사람인", giba: "경남일자리포털", work24: "고용24" };
+
+// 공고가 마지막으로 바뀐 때(내용 변경 기록이 없으면 처음 발견한 때) → "12/12 16시08분"
+function updatedAt(r) {
+  const ch = r.changes || [];
+  const t = (ch.length && ch[ch.length - 1].at) || r.first_seen;
+  const d = t ? new Date(t) : null;
+  if (!d || isNaN(d)) return "";
+  const p = Object.fromEntries(new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.month}/${p.day} ${p.hour}시${p.minute}분`;
+}
 
 let fb = {}; let cfg; let user = null; let current = "candidate"; let rows = [];
 
@@ -101,7 +111,7 @@ function render() {
     const reg = r.matched_region ? esc(r.matched_region) : REGION_LABEL[r.region_status] || "근무지 확인 필요";
     const kws = (r.matched_keywords || []).slice(0, 2).map((k) => `<span class="chip">${esc(k)}</span>`).join("");
     return `<li class="item" data-id="${esc(r.id)}">
-      <div class="co">${esc(r.company || "기관명 미기재")} · ${esc((r.sources || []).map((s) => SOURCE_LABEL[s.source] || s.source).join(", "))}</div>
+      <div class="co">${esc(r.company || "기관명 미기재")} · ${esc((r.sources || []).map((s) => SOURCE_LABEL[s.source] || s.source).join(", "))}${updatedAt(r) ? ` · ${updatedAt(r)}` : ""}</div>
       <div class="ti">${esc(r.title)}</div>
       <div class="meta"><span class="chip ${r.region_status === "unknown" ? "warn" : ""}">${reg}</span>${dl}${kws}${r.is_unified_recruit ? '<span class="chip warn">통합공채·첨부 확인</span>' : ""}</div>
     </li>`;
@@ -128,6 +138,7 @@ function openDetail(id) {
       <dt>1차 결과</dt><dd>${v(r.filter_reason)}</dd>
       <dt>직무 판정</dt><dd><span class="muted">미판정 (2단계에서 AI 판정 예정)</span></dd>
       <dt>출처</dt><dd>${(r.sources || []).map((s) => esc(SOURCE_LABEL[s.source] || s.source)).join(", ")}</dd>
+      <dt>업데이트</dt><dd>${v(updatedAt(r))}</dd>
     </dl>
     ${r.summary ? `<details><summary>출처가 제공한 내용</summary><p class="small" style="white-space:pre-wrap">${esc(r.summary)}</p></details>` : ""}
     ${main ? `<a class="button" href="${esc(main)}" target="_blank" rel="noopener noreferrer">채용공고 확인하기</a>` : '<p class="notice">원문 링크가 없어요. 원문 확인 필요.</p>'}

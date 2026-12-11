@@ -16,7 +16,7 @@ from .store import get_store
 LIVE_NOTIFY_IMPLEMENTED = False  # 2단계에서 True
 
 
-def send_test(title: str = "채용 알림 테스트", body: str = "알림이 잘 도착했어요 (테스트)") -> dict:
+def send_test(title: str = "봉원이 취뽀 도우미♥ 테스트", body: str = "알림이 잘 도착했어요 (테스트)") -> dict:
     import firebase_admin
     from firebase_admin import credentials, messaging
 
