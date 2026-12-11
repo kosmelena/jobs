@@ -24,19 +24,31 @@ self.addEventListener("push", (event) => {
   }));
 });
 
+// 아이폰은 이미 열린 앱을 '앞으로 가져오기'만 하고 주소를 바꾸지 않는 경우가 있다.
+// 그래서 (1) 열려 있는 앱에 직접 메시지로 알려 주고 (2) 열어 둘 공고 ID를 캐시에 적어 둬서
+// 앱이 켜지거나 화면에 돌아올 때 꺼내 쓰게 한다. 주소(/?p=)도 함께 쓴다.
+const PENDING_CACHE = "pending-open";
+async function rememberPending(pid, act) {
+  const c = await caches.open(PENDING_CACHE);
+  await c.put("/__pending", new Response(JSON.stringify({ pid, act, at: Date.now() })));
+}
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const d = event.notification.data || {};
-  let link = d.link || "/";
-  if (d.pid && (event.action === "like" || event.action === "skip")) link += `&act=${event.action}`;
-  const url = new URL(link, self.location.origin).href;
-  event.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (list) => {
+  const n = event.notification;
+  const d = n.data || {};
+  const pid = d.pid || (n.tag && n.tag.startsWith("p-") ? n.tag.slice(2) : "");
+  const act = event.action === "like" || event.action === "skip" ? event.action : "";
+  const url = new URL(pid ? `/?p=${encodeURIComponent(pid)}${act ? `&act=${act}` : ""}` : (d.link || "/"), self.location.origin).href;
+  event.waitUntil((async () => {
+    if (pid) await rememberPending(pid, act);
+    const list = await clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const c of list) {
       if ("focus" in c) {
-        try { if ("navigate" in c) await c.navigate(url); } catch {}
+        if (pid) c.postMessage({ type: "open-posting", pid, act });
         return c.focus();
       }
     }
     return clients.openWindow(url);
-  }));
+  })());
 });

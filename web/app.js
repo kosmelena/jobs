@@ -118,11 +118,41 @@ function toast(msg) {
 // 알림을 눌러 들어온 경우: /?p=공고ID(&act=like|skip)
 async function handleDeepLink() {
   const q = new URLSearchParams(location.search);
-  const pid = q.get("p"); const act = q.get("act");
+  let pid = q.get("p"); let act = q.get("act");
   history.replaceState(null, "", "/");
   selectTab("candidate");
-  if (!pid) return;
+  const pending = await takePending();
+  if (!pid && pending) { pid = pending.pid; act = pending.act; }
+  if (pid) await openFromNotification(pid, act);
+  // 앱이 이미 열려 있을 때 알림을 누른 경우
+  navigator.serviceWorker?.addEventListener("message", (e) => {
+    if (e.data?.type === "open-posting") { takePending(); openFromNotification(e.data.pid, e.data.act); }
+  });
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState !== "visible" || !user) return;
+    const p = await takePending();
+    if (p) openFromNotification(p.pid, p.act);
+  });
+}
+
+// 알림을 누를 때 서비스 워커가 적어 둔 '열어 줄 공고'를 꺼낸다(2분 안의 것만)
+async function takePending() {
+  try {
+    const c = await caches.open("pending-open");
+    const r = await c.match("/__pending");
+    if (!r) return null;
+    await c.delete("/__pending");
+    const v = await r.json();
+    return Date.now() - (v.at || 0) < 120000 ? v : null;
+  } catch { return null; }
+}
+
+let lastOpened = { pid: null, at: 0 };
+async function openFromNotification(pid, act) {
+  if (lastOpened.pid === pid && Date.now() - lastOpened.at < 3000) return;  // 같은 알림으로 두 번 열리지 않게
+  lastOpened = { pid, at: Date.now() };
   if (act === "like" || act === "skip") await setMark(pid, act);
+  if (!$("detail").hidden) { show("detail", false); show("list-view", true); document.body.classList.remove("detail-open"); }
   await openDetailById(pid);
 }
 
