@@ -14,7 +14,7 @@ from .store.base import Store
 KST = timezone(timedelta(hours=9))
 
 # 출처별 최소 실행 간격(분). 예약은 10분마다 돌지만 호출 한도를 아끼기 위해 출처마다 다르게 둔다.
-MIN_INTERVAL = {"alio": 10, "gojobs": 30, "cleaneye": 30, "gyeongnam": 60}
+MIN_INTERVAL = {"alio": 10, "gojobs": 30, "cleaneye": 30, "gyeongnam": 60, "giba": 30, "work24": 60}
 
 # 내용이 바뀌었는지 볼 때 비교하는 칸
 _WATCHED = ["title", "company", "deadline", "work_region", "job_field", "employment_type", "salary", "url"]
