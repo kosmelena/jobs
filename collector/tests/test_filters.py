@@ -80,3 +80,32 @@ def test_gyeongnam_without_city_needs_review():
 
 def test_classify_region_other_province():
     assert classify_region("부산광역시")[0] == "out"
+
+
+def test_other_gyeongnam_city_excluded():
+    # 경남이어도 대상 시·군이 아니면 제외 (통영은 선택 확장지역, 기본 비활성)
+    p = P("전기 설비 보조 모집", "경남 통영시")
+    assert p.filter_status == "excluded"
+
+
+def test_region_from_company_name():
+    # 나라일터: 근무지 칸이 없어 기관명으로 판단
+    p = apply_first_filter(Posting(source="gojobs", source_id="1", title="시설관리(전기) 기간제 채용",
+                                   company="경상남도 진주시"))
+    assert p.filter_status == "candidate" and p.region_basis == "기관명 기준"
+
+
+def test_region_out_from_title():
+    p = apply_first_filter(Posting(source="gojobs", source_id="2", title="서울구일초 전기 안전 강사 채용"))
+    assert p.filter_status == "excluded"
+
+
+def test_plain_job_notice_title_not_unified():
+    # '채용 공고'라는 말만으로 통합공채로 보지 않음
+    p = P("빙상장 기간제근로자 경력경쟁 모집 공고", "경남 진주시", source="cleaneye")
+    assert not p.is_unified_recruit and p.filter_status == "excluded"
+
+
+def test_gongmujik_kept_for_review():
+    p = P("[공군 교육사령부] 26-5차 공무직근로자 채용 공고", None, source="gojobs")
+    assert p.is_unified_recruit and p.filter_status == "needs_review"

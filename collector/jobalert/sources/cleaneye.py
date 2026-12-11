@@ -3,7 +3,7 @@
 요청 주소: https://apis.data.go.kr/B551982/openApiEmployInfo (공식 페이지 확인)
 기능 경로(/openXmlEmployInfo)·필수 파라미터(type=xml, sidoCd)·경남 코드(007015)·
 응답 태그(NO, ENT_NAME, ENT_TITLE, SIDO_CD, LOCAL_NAME, PUB_END_DATE, URL 등)는
-공개된 실사용 기록을 참고했다. → 0단계 점검으로 확정(확인 필요).
+공개된 실사용 기록을 참고했다. 2026-12-11 0단계 점검에서 실제 응답 확인(경남 94건).
 - 응답 형식: XML / 일일 호출 한도: 개발계정 10,000건 (공식 페이지)
 - 참고 기록상 WORK_PLACE 칸은 'null' 글자로만 와서 쓸 수 없었다고 함 → LOCAL_NAME, SIDO_CD 사용
 """
@@ -19,7 +19,7 @@ BASE = "https://apis.data.go.kr/B551982/openApiEmployInfo"
 class CleaneyeSource(Source):
     name = "cleaneye"
     label = "클린아이 잡플러스(지방공기업)"
-    verified = False
+    verified = True
 
     def is_enabled(self):
         if not config.data_go_kr_key():
@@ -48,6 +48,14 @@ class CleaneyeSource(Source):
         local = clean(item.get("LOCAL_NAME"))
         sido = clean(item.get("SIDO_CD"))
         work_place = clean(item.get("WORK_PLACE"))
+        address = clean(item.get("ADDRESS"))
+        # 근무지 칸이 비어 있으면(실측: WORK_PLACE 가 'null' 글자) 기관 주소로 판단하고, 근거를 '기관 소재지'로 표시
+        if work_place or local:
+            region, basis = " ".join(filter(None, [work_place, local, sido])), "근무지"
+        elif address:
+            region, basis = address, "기관 소재지"
+        else:
+            region, basis = sido, "근무지"
         return Posting(
             source=self.name,
             source_id=no,
@@ -55,7 +63,8 @@ class CleaneyeSource(Source):
             company=clean(item.get("ENT_NAME")),
             company_type=first([clean(item.get("ENT_GB")), "지방공기업"]),
             job_field=clean(item.get("ENT_RECRUIT")),
-            work_region=" ".join(filter(None, [work_place, local, sido])) or None,
+            work_region=region or None,
+            region_basis=basis,
             career=clean(item.get("EMPLOY_GB")),
             employment_type=clean(item.get("JOB_TYPE")),
             salary=clean(item.get("YEARINCOME")),

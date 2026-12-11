@@ -110,7 +110,7 @@ function openDetail(id) {
     <dl>
       <dt>기관·회사</dt><dd>${v(r.company)}</dd>
       <dt>모집분야</dt><dd>${v(r.job_field)}</dd>
-      <dt>근무지</dt><dd>${v(r.work_region)} ${r.region_status === "unknown" ? '<span class="chip warn">확인 필요</span>' : ""}</dd>
+      <dt>근무지</dt><dd>${v(r.work_region)}${r.region_basis && r.region_basis !== "근무지" ? ` <span class="chip">${esc(r.region_basis)} 판단</span>` : ""} ${r.region_status === "unknown" ? '<span class="chip warn">확인 필요</span>' : ""}</dd>
       <dt>마감일</dt><dd>${v(r.deadline)}</dd>
       <dt>경력</dt><dd>${v(r.career)}</dd>
       <dt>고용형태</dt><dd>${v(r.employment_type)}</dd>

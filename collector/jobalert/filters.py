@@ -28,10 +28,14 @@ _OTHER_PROVINCES = [
     "강원", "충북", "충남", "충청", "전북", "전남", "전라", "경북", "경상북도", "제주",
 ]
 _GYEONGNAM_NAMES = ["경남", "경상남도"]
+# 경남 18개 시·군 (대상 지역이 아닌 시·군만 나오면 '대상 아님'으로 본다)
+_GYEONGNAM_CITIES = ["창원", "진주", "통영", "사천", "김해", "밀양", "거제", "양산", "의령", "함안",
+                     "창녕", "고성", "남해", "하동", "산청", "함양", "거창", "합천"]
 _NATIONWIDE = ["전국", "전지역", "본사및지사", "근무지별"]
 
+# 여러 분야를 한꺼번에 뽑는 공채로 보이는 제목 (첨부 모집표에 전기 직무가 있을 수 있음)
 _UNIFIED_PATTERNS = re.compile(
-    r"(신규\s*직원|신입\s*직원|공개\s*채용|통합\s*채용|정규직\s*채용|직원\s*(채용|모집)|채용\s*공고|체험형|채용형)"
+    r"(신규\s*직원|신입\s*직원|공개\s*채용|통합\s*채용|공무직|직원\s*(채용|모집)|각\s*분야|분야별|직렬별)"
 )
 PUBLIC_SOURCES = {"alio", "cleaneye", "gojobs", "gyeongnam"}
 
@@ -103,6 +107,9 @@ def classify_region(region_text: str | None) -> tuple[str, str | None]:
 
     if any(n in text for n in _NATIONWIDE):
         return "unknown", None
+    other_cities = [c for c in _GYEONGNAM_CITIES if c in text and c not in regions]
+    if other_cities:
+        return "out", None
     if has_gyeongnam:
         # 경남인데 시·군이 안 나옴 → 진주 혁신도시 기관 등일 수 있어 확인 필요
         return "unknown", "경남(시·군 미확인)"
@@ -125,18 +132,22 @@ def apply_first_filter(p: Posting, extra_job_codes: set[str] | None = None) -> P
     p.matched_keywords = keywords
 
     region_status, region_name = classify_region(p.work_region)
-    if region_status == "unknown" and not p.work_region:
-        # 근무지 칸이 없을 때만 제목의 지명(예: '[진주] ...')을 참고
-        t_status, t_name = classify_region(p.title)
-        if t_status in ("core", "adjacent"):
-            region_status, region_name = t_status, t_name
+    basis = p.region_basis or ("근무지" if p.work_region else None)
+    if region_status == "unknown":
+        # 근무지로 판단이 안 되면 제목의 지명(예: '[진주시] ...'), 그다음 기관명(예: '경상남도 진주시')을 참고
+        for text, label in ((p.title, "제목"), (p.company, "기관명")):
+            t_status, t_name = classify_region(text)
+            if t_status in ("core", "adjacent", "out"):
+                region_status, region_name, basis = t_status, t_name, f"{label} 기준"
+                break
     p.region_status = region_status
     p.matched_region = region_name
+    p.region_basis = basis
 
     p.is_unified_recruit = grade is None and looks_unified(p)
 
     if region_status == "out":
-        p.filter_status, p.filter_reason = STATUS_EXCLUDED, "근무지가 대상 지역 아님"
+        p.filter_status, p.filter_reason = STATUS_EXCLUDED, f"근무지가 대상 지역 아님({basis or '근무지'})"
     elif grade is None and not p.is_unified_recruit:
         p.filter_status, p.filter_reason = STATUS_EXCLUDED, "전기 관련 키워드 없음"
     elif p.is_unified_recruit:
@@ -147,5 +158,5 @@ def apply_first_filter(p: Posting, extra_job_codes: set[str] | None = None) -> P
         p.filter_reason = f"근무지 확인 필요({region_name or '근무지 미표기'})"
     else:
         p.filter_status = STATUS_CANDIDATE
-        p.filter_reason = f"{region_name} · {', '.join(keywords[:3])}"
+        p.filter_reason = f"{region_name}({basis or '근무지'}) · {', '.join(keywords[:3])}"
     return p

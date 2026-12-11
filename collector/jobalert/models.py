@@ -49,6 +49,7 @@ class Posting:
     # 1차 거르기 결과 (filters.py 가 채움)
     region_status: Optional[str] = None  # core/adjacent/out/unknown
     matched_region: Optional[str] = None
+    region_basis: Optional[str] = None   # 지역 판단 근거: 근무지 / 기관 소재지 / 제목 기준 / 기관명 기준
     matched_keywords: list[str] = field(default_factory=list)
     filter_status: Optional[str] = None
     filter_reason: Optional[str] = None
