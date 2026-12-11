@@ -122,9 +122,12 @@ button, .item, a.button, select { touch-action:manipulation; }
 /* 찜 하트·관심없음 */
 .item { position:relative; }
 .item .meta { padding-right:44px; }
-.heart { position:absolute; right:10px; bottom:8px; width:40px; height:40px; margin:0; padding:0; border-radius:50%;
-  background:transparent; font-size:22px; line-height:40px; }
-.heart.on { animation:pop .25s ease-out; }
+.heart { position:absolute; right:10px; bottom:8px; width:44px; height:44px; margin:0; padding:0; border-radius:50%;
+  background:transparent; display:flex; align-items:center; justify-content:center; }
+.heart svg path { fill:transparent; stroke:#f0405e; stroke-width:2; transition:fill .2s; }
+.heart.on svg path { fill:#f0405e; }
+.heart.on svg { animation:pop .35s ease-out; }
+.item.leaving { transition:transform .3s ease-in, opacity .3s ease-in; transform:translateX(110%); opacity:0; }
 @keyframes pop { 0% { transform:scale(.7); } 70% { transform:scale(1.2); } 100% { transform:none; } }
 .toast { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 80px); transform:translate(-50%, 20px); opacity:0;
   background:rgba(25,31,40,.92); color:#fff; font-size:14px; font-weight:600; padding:10px 16px; border-radius:999px; z-index:20;
