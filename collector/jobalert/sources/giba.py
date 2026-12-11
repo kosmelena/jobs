@@ -54,14 +54,20 @@ class GibaSource(Source):
         for page in range(self.max_pages):
             if page:
                 time.sleep(self.pause)
-            resp = http_get(LIST_URL, {"page": page, "size": self.size})
+            # 첫 페이지는 조건 없이(2026-12-11 실측: page·size 를 붙이면 목록 데이터가 안 나옴)
+            params = {} if page == 0 else {"page": page}
+            resp = http_get(LIST_URL, params)
             if resp.status_code != 200:
                 if out:
+                    self.note = f"{page}페이지 HTTP {resp.status_code} — 첫 페이지까지만 사용"
                     break
                 raise SourceError(f"HTTP {resp.status_code}")
             data = extract_initial_data(resp.text)
             content = data.get("content") or []
-            if not content and not out:
+            if not content:
+                if out:
+                    self.note = f"{page}페이지에서 목록 데이터 없음 — 앞 페이지까지만 사용"
+                    break
                 raise SourceError("페이지에서 목록 데이터를 찾지 못함(사이트 구조 변경 가능)")
             new = 0
             for row in content:

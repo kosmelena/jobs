@@ -23,7 +23,7 @@ BASE = "https://www.work24.go.kr"
 LIST_URL = f"{BASE}/wk/a/b/1200/retriveDtlEmpSrchList.do"
 
 # 지역 이름을 넣으면 검색어로 걸러지는지 확인 필요 → 직무 검색어로 찾고, 지역은 우리 필터가 판단
-KEYWORDS = ["전기설계", "전기감리", "전기공무", "전기기사", "전기산업기사", "전기안전관리", "전기 진주", "전기 사천"]
+KEYWORDS = ["전기설계", "전기감리", "전기공무", "전기기사", "전기산업기사", "전기안전관리", "전기 진주", "전기 사천", "전기공사"]
 
 
 def _text(el) -> str:
@@ -69,7 +69,7 @@ def parse_list(html: str) -> list[dict]:
 class Work24Source(Source):
     name = "work24"
     label = "고용24(채용 검색)"
-    verified = False
+    verified = True  # 2026-12-11 check-sites 시험 수집: 141건, 진주 전기 공고 6건 확인
 
     def __init__(self, keywords: list[str] | None = None, pause: float = 2.0):
         self.keywords = keywords or KEYWORDS
