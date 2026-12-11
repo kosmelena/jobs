@@ -44,6 +44,15 @@ class JsonStore:
         all_[doc_id] = data
         self._write("postings", all_)
 
+    def get_postings(self, doc_ids):
+        all_ = self._read("postings", {})
+        return {i: all_[i] for i in doc_ids if i in all_}
+
+    def put_postings(self, docs):
+        all_ = self._read("postings", {})
+        all_.update(docs)
+        self._write("postings", all_)
+
     def all_postings(self) -> dict:
         return self._read("postings", {})
 
