@@ -62,6 +62,10 @@ class GyeongnamSource(Source):
     def is_enabled(self):
         if not config.data_go_kr_key():
             return False, "DATA_GO_KR_SERVICE_KEY 미설정"
+        # 2026-12-11 점검: 공식 주소와 흔한 기능 경로 5개 모두 오류 12(서비스 없음·폐기).
+        # 맞는 경로를 찾아 GYEONGNAM_PATH 를 넣기 전까지는 매번 실패하지 않게 꺼 둔다.
+        if not config.env("GYEONGNAM_PATH"):
+            return False, "API 주소 확인 필요(오류 12: 서비스 없음·폐기) — GYEONGNAM_PATH 설정 시 켜짐"
         return True, ""
 
     def fetch_raw(self):
