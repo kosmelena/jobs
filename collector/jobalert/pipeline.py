@@ -24,8 +24,12 @@ def now_iso() -> str:
     return datetime.now(KST).isoformat(timespec="seconds")
 
 
+# 사이트 등록·수정 시각: 바뀌면 저장은 하되 '내용 변경' 기록에는 넣지 않는다
+_SITE_TIME = ["site_updated", "site_updated_kind"]
+
+
 def content_hash(p: Posting) -> str:
-    raw = json.dumps({k: getattr(p, k) for k in _WATCHED}, ensure_ascii=False, sort_keys=True)
+    raw = json.dumps({k: getattr(p, k) for k in _WATCHED + _SITE_TIME}, ensure_ascii=False, sort_keys=True)
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
 
 
@@ -118,6 +122,9 @@ def _merge(existing: dict | None, p: Posting, h: str, seen_at: str) -> dict:
     sources.append(dict(ref, first_seen=(prev or {}).get("first_seen", seen_at)))
     doc["sources"] = sources
     doc["last_seen"] = seen_at
+    if prev is not None or not doc.get("site_updated"):
+        for k in _SITE_TIME:
+            doc[k] = getattr(p, k)
 
     # 같은 출처에서 내용이 바뀐 경우 변경 이력 기록
     if prev is not None:

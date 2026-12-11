@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from .. import config
 from ..models import Posting
-from .base import Source, SourceError, clean, decoded_key, first, http_get, to_iso_date, xml_items
+from .base import Source, SourceError, clean, decoded_key, first, http_get, to_iso_date, xml_items, to_iso_datetime
 
 BASE = "https://apis.data.go.kr/B551982/openApiEmployInfo"
 
@@ -69,6 +69,8 @@ class CleaneyeSource(Source):
             employment_type=clean(item.get("JOB_TYPE")),
             salary=clean(item.get("YEARINCOME")),
             posted_date=to_iso_date(item.get("PUB_DATE")),
+            site_updated=to_iso_datetime(item.get("UPD_DATE") or item.get("PUB_DATE")),
+            site_updated_kind="수정" if clean(item.get("UPD_DATE")) else ("등록" if item.get("PUB_DATE") else None),
             deadline=to_iso_date(item.get("PUB_END_DATE")),
             url=clean(item.get("URL")) or f"https://job.cleaneye.go.kr/user/ypCareersData.do?idx={no}",
             summary=(clean(item.get("DUTY_DETAIL")) or "")[:1500] or None,

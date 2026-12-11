@@ -15,7 +15,7 @@ from datetime import date, timedelta
 from .. import config
 from ..areacodes import area_name
 from ..models import Posting
-from .base import Source, SourceError, clean, decoded_key, http_get, to_iso_date, xml_items
+from .base import Source, SourceError, clean, decoded_key, http_get, to_iso_date, xml_items, to_iso_datetime
 
 BASE = "https://apis.data.go.kr/1760000/PblJobService"
 VIEW_URL = "https://www.gojobs.go.kr/apmView.do?empmnsn={idx}"
@@ -65,6 +65,9 @@ class GojobsSource(Source):
             region_basis="지역코드" if area_name(item.get("areacode")) else None,
             summary=f"[지역코드] {clean(item.get('areacode')) or '-'} [구분] {clean(item.get('type01')) or '-'} / {clean(item.get('type02')) or '-'}",
             posted_date=to_iso_date(item.get("regdate")),
+            site_updated=to_iso_datetime(item.get("moddate") or item.get("regdate")),
+            site_updated_kind=("수정" if clean(item.get("moddate")) and clean(item.get("moddate")) != clean(item.get("regdate"))
+                               else ("등록" if item.get("regdate") else None)),
             deadline=to_iso_date(item.get("enddate")),
             url=VIEW_URL.format(idx=idx),
         )

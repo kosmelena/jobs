@@ -14,7 +14,7 @@ import json
 import re
 import time
 
-from .base import Source, SourceError, clean, http_get, to_iso_date
+from .base import Source, SourceError, clean, http_get, to_iso_date, to_iso_datetime
 from ..dedup import norm_url
 
 LIST_URL = "https://job.giba.or.kr/ri/rcrtNoti/gnRcrt"
@@ -36,6 +36,14 @@ def extract_initial_data(page: str) -> dict:
         return {}
     obj, _ = json.JSONDecoder().raw_decode(text, i + len(key))
     return obj if isinstance(obj, dict) else {}
+
+
+def _modified(d: dict) -> str | None:
+    """수정 시각으로 보이는 칸(modify/update 가 들어간 이름)이 있으면 그 값."""
+    for k, v in d.items():
+        if isinstance(v, str) and v and any(w in k.lower() for w in ("modif", "updat")):
+            return v
+    return None
 
 
 class GibaSource(Source):
@@ -103,6 +111,8 @@ class GibaSource(Source):
             employment_type=clean(d.get("jobTypeName")),
             salary=clean(d.get("salaryName")),
             posted_date=to_iso_date(d.get("postingDate")),
+            site_updated=to_iso_datetime(_modified(d) or d.get("postingDate")),
+            site_updated_kind="수정" if _modified(d) else ("등록" if d.get("postingDate") else None),
             deadline=None if always else to_iso_date(d.get("expirationDate")),
             url=url,
             summary=clean(d.get("industryName")),

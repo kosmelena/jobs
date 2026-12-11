@@ -12,7 +12,7 @@ import json
 
 from .. import config
 from ..models import Posting
-from .base import Source, SourceError, check_gateway_error, clean, decoded_key, http_get, to_iso_date
+from .base import Source, SourceError, check_gateway_error, clean, decoded_key, http_get, to_iso_date, to_iso_datetime
 
 BASE = "https://apis.data.go.kr/1051000/recruitment"
 VIEW_URL = "https://job.alio.go.kr/recruitview.do?idx={sn}"
@@ -85,6 +85,8 @@ class AlioSource(Source):
             education=clean(item.get("acbgCondNmLst")),
             employment_type=clean(item.get("hireTypeNmLst")),
             posted_date=to_iso_date(item.get("pbancBgngYmd")),
+            site_updated=to_iso_datetime(item.get("pbancBgngYmd")),
+            site_updated_kind="공고 시작" if item.get("pbancBgngYmd") else None,
             deadline=to_iso_date(item.get("pbancEndYmd")),
             url=VIEW_URL.format(sn=sn),
             summary=summary[:1500] if summary else None,

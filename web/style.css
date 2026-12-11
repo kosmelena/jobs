@@ -88,3 +88,34 @@ details { margin:8px 0; font-size:14px; color:var(--sub); }
 a.button { display:block; text-align:center; background:var(--primary); color:#fff; font-weight:700; text-decoration:none; padding:15px; border-radius:14px; margin-top:12px;
   box-shadow:0 6px 16px rgba(47,107,255,.25); }
 a { color:var(--primary); }
+
+/* ── 아이폰 앱 화면 기준 다듬기 ── */
+html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+body { -webkit-tap-highlight-color:transparent; overscroll-behavior-y:none; }
+button, .item, a.button, select { touch-action:manipulation; }
+.tabs, .top { -webkit-user-select:none; user-select:none; }
+.tabs button { font-size:10.5px; min-height:50px; }
+.tabs button .ic { font-size:24px; line-height:1; }
+/* 상세 화면 '뒤로'는 아이폰처럼 위쪽 글자 버튼으로 */
+#back { width:auto; background:transparent; color:var(--primary); padding:6px 0; margin:0; font-size:16px; font-weight:600; }
+#detail { border:0; box-shadow:none; padding:4px 4px 20px; }
+#detail h2 { font-size:21px; line-height:1.35; }
+/* PC에서 열어도 아이폰 폭으로 가운데에 보이게 */
+@media (min-width:600px) {
+  body { background:#eef1f5; }
+  .top, main { max-width:430px; margin-left:auto; margin-right:auto; background:#fff; }
+  main { min-height:100vh; }
+  .tabs { max-width:430px; margin:0 auto; }
+}
+/* 첫 화면에서 공고가 바로 보이도록 위쪽을 촘촘하게 */
+.summary { padding:6px 4px 14px; }
+.summary .hi { font-size:15px; }
+.summary .big { font-size:36px; margin:0 0 2px; }
+.summary .delta { font-size:13.5px; }
+.banner { padding:14px 18px; margin-bottom:16px; border-radius:18px; }
+.banner .b-small { display:none; }
+.banner .b-title { font-size:17px; margin:0 0 4px; }
+.banner .b-art { font-size:40px; }
+.sec-head { margin:0 4px 8px; }
+.sec-head h2 { font-size:17px; }
+.notice { font-size:12px; padding:8px 10px; }

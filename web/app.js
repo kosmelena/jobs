@@ -18,14 +18,17 @@ const PUBLIC_SOURCES = new Set(["alio", "cleaneye", "gojobs", "gyeongnam"]);
 const REGION_LABEL = { core: "핵심지역", adjacent: "인접지역", unknown: "근무지 확인 필요", out: "대상 외" };
 const SOURCE_LABEL = { alio: "잡알리오", cleaneye: "클린아이", gojobs: "나라일터", gyeongnam: "경남 일자리정보", saramin: "사람인", giba: "경남일자리포털", work24: "고용24" };
 
-// 공고가 마지막으로 바뀐 때(내용 변경 기록이 없으면 처음 발견한 때) → "12/12 16시08분"
-function updatedAt(r) {
-  const ch = r.changes || [];
-  const t = (ch.length && ch[ch.length - 1].at) || r.first_seen;
-  const d = t ? new Date(t) : null;
-  if (!d || isNaN(d)) return "";
+// 채용 사이트가 알려 준 등록·수정 시각 → "12/11 16시08분 수정" (사이트가 날짜만 주면 "12/11 등록")
+function fmtKst(t, withTime) {
+  const d = new Date(t); if (isNaN(d)) return "";
   const p = Object.fromEntries(new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map((x) => [x.type, x.value]));
-  return `${p.month}/${p.day} ${p.hour}시${p.minute}분`;
+  return withTime ? `${p.month}/${p.day} ${p.hour}시${p.minute}분` : `${p.month}/${p.day}`;
+}
+function siteUpdated(r) {
+  const t = r.site_updated; if (!t) return "";
+  const hasTime = t.includes("T");
+  const txt = hasTime ? fmtKst(t + ":00+09:00", true) : `${Number(t.slice(5, 7))}/${Number(t.slice(8, 10))}`;
+  return `${txt}${r.site_updated_kind ? " " + r.site_updated_kind : ""}`;
 }
 
 let fb = {}; let cfg; let user = null; let current = "candidate"; let rows = [];
@@ -125,10 +128,10 @@ function render() {
     const dl = r.deadline ? `<span class="chip ${d !== null && d <= 2 ? "hot" : ""}">⏰ ${esc(r.deadline.slice(5).replace("-", "/"))} 마감${d !== null && d >= 0 ? ` · D-${d}` : d < 0 ? " · 마감됨" : ""}</span>` : '<span class="chip">⏰ 마감일 미기재</span>';
     const reg = r.matched_region ? esc(r.matched_region) : REGION_LABEL[r.region_status] || "근무지 확인 필요";
     const kws = (r.matched_keywords || []).slice(0, 2).map((k) => `<span class="chip ok">⚡ ${esc(k)}</span>`).join("");
-    const pill = d === null ? '<span class="pill gray">상시·미기재</span>' : d < 0 ? '<span class="pill gray">마감</span>' : `<span class="pill ${d <= 3 ? "sun" : "mint"}">D-${d}</span>`;
+    const pill = d === null ? '<span class="pill gray">상시</span>' : d < 0 ? '<span class="pill gray">마감</span>' : `<span class="pill ${d <= 3 ? "sun" : "mint"}">D-${d}</span>`;
     const av = PUBLIC_SOURCES.has(r.sources?.[0]?.source) ? "🏛️" : "🏢";
     return `<li class="item" data-id="${esc(r.id)}">
-      <div class="row"><span class="avatar">${av}</span><div class="body"><div class="co">${esc(r.company || "기관명 미기재")} · ${esc((r.sources || []).map((s) => SOURCE_LABEL[s.source] || s.source).join(", "))}${updatedAt(r) ? ` · ${updatedAt(r)}` : ""}</div>
+      <div class="row"><span class="avatar">${av}</span><div class="body"><div class="co">${esc(r.company || "기관명 미기재")} · ${esc((r.sources || []).map((s) => SOURCE_LABEL[s.source] || s.source).join(", "))}${siteUpdated(r) ? ` · ${esc(siteUpdated(r))}` : ""}</div>
       <div class="ti">${esc(r.title)}</div></div>${pill}</div>
       <div class="meta"><span class="chip ${r.region_status === "unknown" ? "warn" : "region"}">📍 ${reg}</span>${dl}${kws}${r.is_unified_recruit ? '<span class="chip warn">📎 통합공채·첨부 확인</span>' : ""}</div>
     </li>`;
@@ -155,7 +158,8 @@ function openDetail(id) {
       <dt>1차 결과</dt><dd>${v(r.filter_reason)}</dd>
       <dt>직무 판정</dt><dd><span class="muted">미판정 (2단계에서 AI 판정 예정)</span></dd>
       <dt>출처</dt><dd>${(r.sources || []).map((s) => esc(SOURCE_LABEL[s.source] || s.source)).join(", ")}</dd>
-      <dt>업데이트</dt><dd>${v(updatedAt(r))}</dd>
+      <dt>사이트 날짜</dt><dd>${siteUpdated(r) ? esc(siteUpdated(r)) : '<span class="muted">사이트가 날짜를 주지 않음</span>'}</dd>
+      <dt>앱이 찾은 때</dt><dd>${r.first_seen ? esc(fmtKst(r.first_seen, true)) : "-"}</dd>
     </dl>
     ${r.summary ? `<details><summary>출처가 제공한 내용</summary><p class="small" style="white-space:pre-wrap">${esc(r.summary)}</p></details>` : ""}
     ${main ? `<a class="button" href="${esc(main)}" target="_blank" rel="noopener noreferrer">채용공고 확인하기 👉</a>` : '<p class="notice">원문 링크가 없어요. 원문 확인 필요.</p>'}
