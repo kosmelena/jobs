@@ -34,6 +34,13 @@ def posting_summary(doc: dict) -> str:
     return f"{title[:70]}\n{meta}"[:180]
 
 
+def notification_title(doc: dict) -> str:
+    """알림 맨 윗줄. 아이폰은 이 줄을 한 줄로 자르고, 비우면 앱 이름을 대신 넣는다.
+    그래서 짧고 쓸모 있는 말로: '⚡ 진주 새 공고'."""
+    region = doc.get("matched_region") or ""
+    return f"⚡ {region} 새 공고".replace("  ", " ")
+
+
 def _sample_posting() -> tuple[str, dict] | None:
     """테스트용: 가장 최근 '새 공고' 1건."""
     try:
@@ -66,7 +73,7 @@ def send_test() -> dict:
     sample = _sample_posting()
     if sample:
         pid, doc = sample
-        data = {"title": "", "body": "[테스트] " + posting_summary(doc), "posting_id": pid}
+        data = {"title": "[테스트] " + notification_title(doc), "body": posting_summary(doc), "posting_id": pid}
     else:
         data = {"title": "봉원이 취뽀 도우미❤️ 테스트", "body": "알림이 잘 도착했어요 (테스트)", "posting_id": ""}
     results = []
