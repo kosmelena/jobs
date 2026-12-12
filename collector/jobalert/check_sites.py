@@ -215,7 +215,8 @@ def probe_mailbox(limit: int = 30) -> list[str]:
     local = user.split("@")[0]
 
     def hide(t: str) -> str:
-        t = t.replace(user, "[메일]").replace(local, "[아이디]")
+        t = re.sub(r"[\w.+-]+@[\w-]+(\.[\w-]+)+", "[메일]", t)   # 제목·글자 안의 모든 메일 주소
+        t = t.replace(local, "[아이디]")
         return re.sub(r"[가-힣]{2,4}\s*님", "[이름]님", t)
 
     try:
