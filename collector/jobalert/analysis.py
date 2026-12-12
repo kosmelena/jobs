@@ -262,3 +262,136 @@ def rule_score(doc: dict, profile: dict | None) -> dict:
         "info": "부족" if unknown >= 3 else "충분",
         "reasons": reasons[:3],
     }
+
+
+# ───────────────────────── 제미나이 판단 (무료 등급, 선택) ─────────────────────────
+# GEMINI_API_KEY(GitHub Secrets)가 있을 때만 쓴다. 없거나 한도에 걸리면 규칙 점수만 남긴다.
+# 직무(35)·자격경력(35)만 AI가 판단하고, 근무지(20)·급여고용(10)은 규칙 점수를 그대로 쓴다.
+# 무료 등급은 보낸 내용이 구글 제품 개선에 쓰일 수 있어, 이름 등 개인 식별 정보는 보내지 않는다.
+import os
+
+GEMINI_MODELS = ["gemini-3.1-flash-lite", "gemini-2.5-flash-lite"]   # 앞의 것이 안 되면 다음 것
+AI_JOB_CLASS = {"적합": "suitable", "확인 필요": "needs_review", "제외": "excluded"}
+
+_AI_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "job_class": {"type": "string", "enum": ["적합", "확인 필요", "제외"],
+                      "description": "실제 전기 기술직이면 적합, 글만으로 알 수 없으면 확인 필요, 전기 기술직이 아니면 제외"},
+        "job_score": {"type": "integer", "minimum": 0, "maximum": 35},
+        "qual_score": {"type": "integer", "minimum": 0, "maximum": 35},
+        "qual_status": {"type": "string", "enum": ["충족", "미충족", "확인 필요"]},
+        "reasons": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 3},
+    },
+    "required": ["job_class", "job_score", "qual_score", "qual_status", "reasons"],
+}
+
+_AI_PROMPT = """너는 경남 진주의 전기 기술직 구직자를 돕는 채용공고 분석가야.
+아래 [공고]와 [구직자 정보]를 비교해서 JSON으로만 답해.
+
+규칙
+- [공고]에 적힌 내용만 근거로 써. 자격증·경력·급여·마감일을 지어내지 마. 공고에 없으면 '확인 필요'.
+- job_class: 실제로 전기 설비·공사·안전관리·설계·감리·운영 같은 전기 기술 일을 하는 자리면 '적합',
+  글만으로 알 수 없으면(예: 통합공채, 직무 설명 없음) '확인 필요', 전기 기술 일이 아니면(영업, 사무, 단순 판매 등) '제외'.
+- job_score(0~35): 구직자의 희망 직무와 얼마나 맞는지.
+- qual_score(0~35): 자격증(20)과 경력(15) 요건을 구직자가 얼마나 갖췄는지. 상위 자격(전기기사)은 하위 자격(전기산업기사·전기기능사) 요건을 채운 것으로 봐.
+- qual_status: 필수 요건을 다 갖췄으면 '충족', 하나라도 확실히 못 갖췄으면 '미충족', 공고에 요건이 없거나 애매하면 '확인 필요'.
+  필수 요건을 못 갖춰도 전기 기술직이면 job_class 를 '제외'로 하지 마.
+- reasons: 한국어 2~3줄, 각 40자 이내, 존댓말(~요). 공고에 적힌 단어를 근거로.
+
+[공고]
+{posting}
+
+[구직자 정보]
+{profile}
+"""
+
+
+def _ai_inputs(doc: dict, profile: dict) -> tuple[str, str]:
+    keys = [("제목", "title"), ("기관·회사", "company"), ("모집분야", "job_field"), ("근무지", "work_region"),
+            ("경력", "career"), ("학력", "education"), ("고용형태", "employment_type"), ("급여", "salary"),
+            ("내용", "summary")]
+    posting = "\n".join(f"{k}: {str(doc.get(f))[:1500]}" for k, f in keys if doc.get(f))
+    prof = {
+        "희망 직무": profile.get("jobs") or "미입력",
+        "자격증": profile.get("certs") or "미입력",
+        "관련 경력(년)": profile.get("career_years") if profile.get("career_years") is not None else "미입력",
+        "학력": profile.get("education") or "미입력",
+        "원하는 고용형태": profile.get("employment") or "상관없음",
+    }
+    return posting, json.dumps(prof, ensure_ascii=False)
+
+
+class QuotaExceeded(Exception):
+    """무료 한도에 걸림 → 이번 실행에서는 AI 호출을 멈춘다."""
+
+
+class GeminiReviewer:
+    def __init__(self, api_key: str, models: list[str] | None = None, client=None):
+        if client is None:
+            from google import genai
+            from google.genai import types
+            client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=30_000))
+        self.client = client
+        self.models = list(models or GEMINI_MODELS)
+
+    @classmethod
+    def from_env(cls) -> "GeminiReviewer | None":
+        key = (os.environ.get("GEMINI_API_KEY") or "").strip()
+        if not key:
+            return None
+        extra = (os.environ.get("GEMINI_MODEL") or "").strip()
+        models = [extra] + [m for m in GEMINI_MODELS if m != extra] if extra else None
+        return cls(key, models)
+
+    def _call(self, model: str, prompt: str) -> dict:
+        resp = self.client.models.generate_content(
+            model=model, contents=prompt,
+            config={"response_mime_type": "application/json", "response_json_schema": _AI_SCHEMA,
+                    "temperature": 0},
+        )
+        return json.loads(resp.text or "")
+
+    def review(self, doc: dict, profile: dict) -> dict:
+        posting, prof = _ai_inputs(doc, profile)
+        prompt = _AI_PROMPT.format(posting=posting, profile=prof)
+        last = None
+        for model in list(self.models):
+            try:
+                out = self._call(model, prompt)
+                return dict(_validate(out), model=model)
+            except Exception as e:  # 모델 없음(404)·한도(429)면 다음 모델, 둘 다 한도면 멈춤
+                code = getattr(e, "code", None)
+                last = e
+                if code == 404:
+                    self.models.remove(model)
+                    continue
+                if code == 429:
+                    continue
+                raise
+        if getattr(last, "code", None) == 429:
+            raise QuotaExceeded(str(last)[:200])
+        raise RuntimeError(f"사용할 수 있는 제미나이 모델 없음: {str(last)[:200]}")
+
+
+def _validate(out: dict) -> dict:
+    def clamp(v, hi):
+        return max(0, min(hi, int(v)))
+    jc = out.get("job_class")
+    qs = out.get("qual_status")
+    if jc not in AI_JOB_CLASS or qs not in ("충족", "미충족", "확인 필요"):
+        raise ValueError("AI 답 형식 오류")
+    reasons = [str(r).strip()[:60] for r in (out.get("reasons") or []) if str(r).strip()][:3]
+    return {"job_class": jc, "job": clamp(out["job_score"], 35), "qual": clamp(out["qual_score"], 35),
+            "qual_status": qs, "reasons": reasons or ["AI 근거 없음"]}
+
+
+def merge_ai(rule_fit: dict, ai: dict) -> dict:
+    """규칙 점수에 AI 판단을 얹는다. 근무지·급여고용은 규칙 점수 그대로."""
+    parts = dict(rule_fit.get("parts") or {})
+    parts.update({"job": ai["job"], "qual": ai["qual"]})
+    tail = [r for r in rule_fit.get("reasons", []) if r.startswith(("📍", "💰", "📝"))]
+    return dict(rule_fit, parts=parts, score=int(sum(parts.values())), method="ai",
+                qual_status=ai["qual_status"], job_class=ai["job_class"], model=ai.get("model"),
+                reasons=(["🤖 " + ai["reasons"][0]] + ai["reasons"][1:] + tail)[:3],
+                rule_score=rule_fit.get("score"))

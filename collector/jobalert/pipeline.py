@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from datetime import datetime, timedelta, timezone
 
 from . import dedup
-from .analysis import profile_version, rule_score
+from .analysis import AI_JOB_CLASS, GeminiReviewer, QuotaExceeded, merge_ai, profile_version, rule_score
 from .filters import apply_first_filter
 from .models import Posting
 from .sources.base import Source, mask
@@ -54,7 +55,53 @@ def score_doc(doc: dict, profile: dict | None, pv: str | None) -> None:
     doc["fit_score"] = fit["score"]
 
 
-def rescore_if_profile_changed(store: Store, profile: dict | None) -> int:
+AI_QUEUE_MAX = 1000
+
+
+def ai_pass(store: Store, profile: dict | None, new_ids: list[str], reviewer=None, limit: int | None = None) -> dict:
+    """규칙 점수가 붙은 공고를 제미나이로 다시 본다. 한 번에 limit 건까지, 남은 건 다음 실행으로."""
+    stats = {"reviewed": 0, "queued": 0, "status": "off"}
+    meta = store.get_meta("ai_queue")
+    queue = list(dict.fromkeys(list(new_ids) + list(meta.get("ids", []))))[:AI_QUEUE_MAX]
+    if not profile:
+        queue = []
+    reviewer = reviewer if reviewer is not None else GeminiReviewer.from_env()
+    if reviewer and queue:
+        limit = limit or int(os.environ.get("GEMINI_MAX_PER_RUN") or 20)
+        pv = profile_version(profile)
+        take, queue = queue[:limit], queue[limit:]
+        docs = store.get_postings(take)
+        done: dict[str, dict] = {}
+        stats["status"] = "ok"
+        for i, doc_id in enumerate(take):
+            doc = docs.get(doc_id)
+            fit = (doc or {}).get("fit") or {}
+            if not doc or fit.get("pv") != pv or fit.get("method") != "rule" or fit.get("score") is None:
+                continue
+            try:
+                ai = reviewer.review(doc, profile)
+            except QuotaExceeded:
+                stats["status"] = "quota"
+                queue = take[i:] + queue          # 한도에 걸림 → 남은 건 다음 실행에서
+                break
+            except Exception as e:
+                print(f"[ai] {doc_id} 판단 실패: {mask(f'{type(e).__name__}: {e}')[:150]}", flush=True)
+                stats["status"] = "partial"
+                continue
+            doc["fit"] = merge_ai(fit, ai)
+            doc["fit_score"] = doc["fit"]["score"]
+            doc["job_class"] = AI_JOB_CLASS[ai["job_class"]]
+            done[doc_id] = doc
+        if done:
+            store.put_postings(done)
+        stats["reviewed"] = len(done)
+    stats["queued"] = len(queue)
+    if queue != meta.get("ids", []):
+        store.put_meta("ai_queue", {"ids": queue, "at": now_iso()})
+    return stats
+
+
+def rescore_if_profile_changed(store: Store, profile: dict | None, new_ids: list[str] | None = None) -> int:
     """내 정보가 바뀌면 남아 있는 공고 전부를 다시 계산한다(바뀌지 않으면 읽지 않음)."""
     pv = profile_version(profile)
     if store.get_meta("score").get("pv") == pv:
@@ -62,13 +109,16 @@ def rescore_if_profile_changed(store: Store, profile: dict | None) -> int:
     docs = store.scorable_postings()
     for d in docs.values():
         score_doc(d, profile, pv)
+    if new_ids is not None:
+        new_ids.extend(sorted(docs, key=lambda k: str(docs[k].get("first_seen") or ""), reverse=True))
     if docs:
         store.put_postings(docs)
     store.put_meta("score", {"pv": pv, "at": now_iso(), "count": len(docs)})
     return len(docs)
 
 
-def process_source(store: Store, source: Source, force: bool = False, profile: dict | None = None) -> dict:
+def process_source(store: Store, source: Source, force: bool = False, profile: dict | None = None,
+                   scored_ids: list[str] | None = None) -> dict:
     stats = {"source": source.name, "status": "skipped", "message": "", "fetched": 0,
              "new": 0, "updated": 0, "unchanged": 0, "merged": 0,
              "candidate": 0, "needs_review": 0, "excluded": 0}
@@ -111,6 +161,8 @@ def process_source(store: Store, source: Source, force: bool = False, profile: d
         existing = pending.get(doc_id) or existing_map.get(doc_id)
         doc = _merge(existing, p, h, started)
         score_doc(doc, profile, profile_version(profile))
+        if scored_ids is not None and profile and doc.get("filter_status") != "excluded":
+            scored_ids.append(doc_id)
         if existing is None:
             stats["new"] += 1
         elif not known:
@@ -180,6 +232,7 @@ def run_all(store: Store, sources: list[Source], force: bool = False) -> dict:
     try:
         started = now_iso()
         per_source = []
+        scored_ids: list[str] = []
         try:
             profile = store.get_profile()
         except Exception as e:  # 내 정보를 못 읽어도 수집은 계속
@@ -188,7 +241,7 @@ def run_all(store: Store, sources: list[Source], force: bool = False) -> dict:
         for s in sources:
             try:
                 t0 = datetime.now(KST)
-                st = process_source(store, s, force, profile)
+                st = process_source(store, s, force, profile, scored_ids)
                 per_source.append(st)
                 print(f"[{s.name}] {st.get('status')} 받음 {st.get('fetched', 0)} · 새 {st.get('new', 0)} · "
                       f"변경 {st.get('updated', 0)} · 묶음 {st.get('merged', 0)} · "
@@ -197,12 +250,19 @@ def run_all(store: Store, sources: list[Source], force: bool = False) -> dict:
                 per_source.append({"source": s.name, "status": "error", "message": mask(f"{type(e).__name__}: {e}")[:500]})
         rescored = 0
         try:
-            rescored = rescore_if_profile_changed(store, profile)
+            rescored = rescore_if_profile_changed(store, profile, scored_ids)
             if rescored:
                 print(f"[score] 내 정보가 바뀌어 공고 {rescored}건 적합도 다시 계산", flush=True)
         except Exception as e:
             print(f"[score] 다시 계산 실패: {mask(f'{type(e).__name__}: {e}')[:200]}", flush=True)
-        log = {"started": started, "finished": now_iso(), "sources": per_source, "rescored": rescored}
+        try:
+            ai = ai_pass(store, profile, scored_ids)
+            if ai["status"] != "off":
+                print(f"[ai] 제미나이 판단 {ai['reviewed']}건 · 남은 {ai['queued']}건 · {ai['status']}", flush=True)
+        except Exception as e:
+            ai = {"status": "error", "message": mask(f"{type(e).__name__}: {e}")[:200]}
+            print(f"[ai] 실패: {ai['message']}", flush=True)
+        log = {"started": started, "finished": now_iso(), "sources": per_source, "rescored": rescored, "ai": ai}
         store.add_run_log(log)
         return log
     finally:

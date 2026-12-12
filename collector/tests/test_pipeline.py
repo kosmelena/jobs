@@ -149,3 +149,82 @@ def test_pipeline_scores_and_rescores_on_profile_change(tmp_path):
     assert log["rescored"] == 1
     assert isinstance(next(iter(store.all_postings().values()))["fit_score"], int)
     assert run_all(store, [Fake("s1", [ROW])], force=True)["rescored"] == 0
+
+
+# ── 제미나이 판단 (가짜 클라이언트, 실제 호출 없음) ──
+from jobalert.analysis import GeminiReviewer, QuotaExceeded
+from jobalert.pipeline import ai_pass
+
+
+class _Err(Exception):
+    def __init__(self, code):
+        super().__init__(f"HTTP {code}")
+        self.code = code
+
+
+class _FakeModels:
+    def __init__(self, answers):
+        self.answers, self.calls = list(answers), []
+
+    def generate_content(self, model, contents, config):
+        self.calls.append(model)
+        a = self.answers.pop(0)
+        if isinstance(a, Exception):
+            raise a
+        return type("R", (), {"text": a})()
+
+
+def _reviewer(answers):
+    client = type("C", (), {})()
+    client.models = _FakeModels(answers)
+    return GeminiReviewer("x", ["m1", "m2"], client=client), client.models
+
+
+GOOD = '{"job_class":"적합","job_score":30,"qual_score":20,"qual_status":"충족","reasons":["전기안전관리 직무예요","전기산업기사 요건을 갖췄어요"]}'
+
+
+def test_reviewer_falls_back_to_next_model_on_404():
+    r, m = _reviewer([_Err(404), GOOD])
+    out = r.review(_doc(), PROFILE)
+    assert m.calls == ["m1", "m2"] and out["model"] == "m2" and out["job"] == 30
+
+
+def test_reviewer_quota_raises():
+    r, _ = _reviewer([_Err(429), _Err(429)])
+    import pytest
+    with pytest.raises(QuotaExceeded):
+        r.review(_doc(), PROFILE)
+
+
+def _seed(tmp_path):
+    import json, os
+    store = JsonStore(str(tmp_path))
+    with open(os.path.join(tmp_path, "profile.json"), "w", encoding="utf-8") as f:
+        json.dump(PROFILE, f, ensure_ascii=False)
+    run_all(store, [Fake("s1", [ROW, dict(ROW, id="b2", title="전기공사 기사 모집", company="다른회사")])], force=True)
+    return store
+
+
+def test_ai_pass_merges_and_keeps_rule_region(tmp_path):
+    store = _seed(tmp_path)
+    r, _ = _reviewer([GOOD, GOOD])
+    st = ai_pass(store, store.get_profile(), [], reviewer=r)
+    assert st["reviewed"] == 2 and st["queued"] == 0
+    d = next(iter(store.all_postings().values()))
+    assert d["fit"]["method"] == "ai" and d["job_class"] == "suitable"
+    assert d["fit_score"] == 30 + 20 + d["fit"]["parts"]["region"] + d["fit"]["parts"]["pay"]
+
+
+def test_ai_pass_quota_keeps_queue(tmp_path):
+    store = _seed(tmp_path)
+    r, _ = _reviewer([_Err(429), _Err(429)])
+    st = ai_pass(store, store.get_profile(), [], reviewer=r)
+    assert st["status"] == "quota" and st["queued"] == 2
+    assert all(d["fit"]["method"] == "rule" for d in store.all_postings().values())
+
+
+def test_ai_bad_answer_is_skipped(tmp_path):
+    store = _seed(tmp_path)
+    r, _ = _reviewer(['{"job_class":"좋음"}', GOOD])
+    st = ai_pass(store, store.get_profile(), [], reviewer=r)
+    assert st["reviewed"] == 1 and st["status"] == "partial"
