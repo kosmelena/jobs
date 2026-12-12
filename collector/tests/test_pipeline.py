@@ -276,3 +276,11 @@ def test_reviewer_quota_then_missing_model_is_quota():
     import pytest
     with pytest.raises(QuotaExceeded):
         r.review(_doc(), PROFILE)
+
+
+def test_commute_jinju_only():
+    p = dict(PROFILE, commute="jinju")
+    assert rule_score(_doc(), p)["parts"]["region"] == 20
+    sa = rule_score(_doc(matched_region="사천"), p)
+    assert sa["parts"]["region"] < 20 and any("통근" in r for r in sa["reasons"])
+    assert rule_score(_doc(matched_region="사천"), dict(PROFILE, commute="core"))["parts"]["region"] == 20

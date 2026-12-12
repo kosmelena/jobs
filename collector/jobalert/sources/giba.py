@@ -49,7 +49,7 @@ def _modified(d: dict) -> str | None:
 class GibaSource(Source):
     name = "giba"
     label = "경남일자리포털(사람인 연계)"
-    verified = False
+    verified = True  # 2026-12-11부터 매 회차 정상 수집(실제 운영 로그 확인)
 
     def __init__(self, max_pages: int = 3, size: int = 50, pause: float = 2.0):
         self.max_pages = max_pages

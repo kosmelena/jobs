@@ -411,7 +411,7 @@ async function loadSettings() {
     $("source-state").innerHTML = snap.docs.map((d) => {
       const s = d.data();
       const st = { ok: "정상", error: "실패", disabled: "비활성" }[s.last_status] || s.last_status || "-";
-      return `<li><b>${esc(s.label || d.id)}</b> — ${esc(st)}${s.verified ? "" : ' <span class="chip warn">API 확인 필요</span>'}<br>
+      return `<li><b>${esc(s.label || d.id)}</b> — ${esc(st)}${s.verified ? "" : ' <span class="chip warn">수집 방식 확인 중</span>'}<br>
         <span class="muted">마지막 성공 ${esc(s.last_success || "없음")}${s.last_error ? ` · 오류: ${esc(s.last_error)}` : ""}</span></li>`;
     }).join("") || '<li class="muted">아직 수집 기록이 없어요.</li>';
   } catch (err) {
