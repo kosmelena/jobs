@@ -52,7 +52,6 @@
         <p class="delta" id="sum-delta"></p>
       </div>
       <div class="sec-head"><h2 id="sec-title">공고 목록</h2></div>
-      <p class="notice" id="tab-notice"></p>
       <div class="filters">
         <select id="sort"><option value="first_seen">🆕 최신순</option><option value="fit">🎯 적합도순</option><option value="deadline">⏰ 마감 임박순</option></select>
         <select id="region"><option value="">🗺️ 전체 지역</option><option value="core">📍 진주·사천</option><option value="adjacent">🚗 인접 지역</option></select>
@@ -143,11 +142,36 @@
         <ul id="source-state" class="plain"></ul>
       </div>
       <div class="card">
+        <button id="guide-open" class="secondary">📖 사용법 다시 보기</button>
         <button id="logout" class="secondary">로그아웃</button>
       </div>
     </div>
   </section>
 </main>
+
+<!-- 처음 열 때 사용설명서 / 열 때마다 응원 팝업 -->
+<div class="modal" id="guide" hidden>
+  <div class="sheet">
+    <h2>⚡ 봉원이 취뽀 도우미 사용법</h2>
+    <ul class="guide">
+      <li><b>✨ 새 공고</b> 진주·사천 쪽 전기 공고를 10분마다 알아서 찾아와요.</li>
+      <li><b>🎯 적합도</b> 설정 &gt; 내 정보와 공고 내용을 비교한 점수예요. 공고를 누르면 이유가 나와요.</li>
+      <li><b>❤️ 하트</b> 마음에 드는 공고는 하트! 보관함에 모여요.</li>
+      <li><b>🙅 관심없음</b> 안 맞는 공고는 넘기면 새 공고에서 사라져요.</li>
+      <li><b>🔔 알림</b> 설정에서 알림을 켜면 새 공고가 오자마자 알려 줘요.</li>
+      <li><b>🙋 처음이라면</b> 설정 &gt; 내 정보부터 채워 주세요.</li>
+    </ul>
+    <button id="guide-close">알겠어요 👍</button>
+    <button id="guide-never" class="secondary">다시 보지 않기</button>
+  </div>
+</div>
+<div class="modal" id="cheer" hidden>
+  <div class="sheet cheer">
+    <div class="cheer-emoji" id="cheer-emoji"></div>
+    <p class="cheer-text" id="cheer-text"></p>
+    <button id="cheer-close">고마워 💛</button>
+  </div>
+</div>
 
 <script type="module" src="/app.js"></script>
 </body>

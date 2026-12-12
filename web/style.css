@@ -176,3 +176,22 @@ body.detail-open main { padding-bottom:calc(env(safe-area-inset-bottom) + 100px)
 .profile .subhead { font-size:13px; color:var(--sub); margin:12px 0 6px; font-weight:600; }
 .profile .subhead:first-of-type { margin-top:2px; }
 .pill.red { background:#f04452; color:#fff; }
+
+/* 팝업: 사용법·응원 */
+body.modal-open { overflow:hidden; }
+.modal { position:fixed; inset:0; background:rgba(25,31,40,.45); z-index:50; display:flex; align-items:center; justify-content:center; padding:24px; animation:fade .2s ease; }
+.modal[hidden] { display:none; }
+.sheet { background:#fff; border-radius:24px; padding:24px 22px 18px; width:100%; max-width:380px; max-height:85vh; overflow:auto; box-shadow:0 12px 40px rgba(0,0,0,.18); animation:pop .25s ease; }
+.sheet h2 { font-size:19px; margin:0 0 12px; }
+.guide { list-style:none; padding:0; margin:0 0 6px; }
+.guide li { padding:10px 0; border-bottom:1px solid var(--line); font-size:14.5px; line-height:1.5; color:var(--sub); }
+.guide li:last-child { border-bottom:0; }
+.guide b { display:block; color:var(--ink); font-size:15px; margin-bottom:2px; }
+.sheet.cheer { text-align:center; padding:32px 22px 18px; background:linear-gradient(180deg,#fff6f8 0%,#fff 60%); }
+.cheer-emoji { font-size:60px; line-height:1; margin-bottom:14px; animation:beat 1.2s ease infinite; }
+.cheer-text { font-size:22px; font-weight:800; margin:0 0 18px; line-height:1.45; }
+.cheer-text small { display:block; font-size:14px; font-weight:600; color:var(--muted); margin-top:6px; }
+.sheet.cheer button { background:#ff4f7b; }
+@keyframes fade { from { opacity:0 } to { opacity:1 } }
+@keyframes pop { from { transform:scale(.92); opacity:0 } to { transform:scale(1); opacity:1 } }
+@keyframes beat { 0%,100% { transform:scale(1) } 15% { transform:scale(1.15) } 30% { transform:scale(1) } }
