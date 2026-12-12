@@ -169,6 +169,65 @@ def probe_giba_search() -> list[str]:
     return out
 
 
+JOB_MAIL_DOMAINS = ("saramin.co.kr", "jobkorea.co.kr", "work24.go.kr", "worknet.go.kr", "albamon.com", "incruit.com")
+
+
+def probe_mailbox(limit: int = 30) -> list[str]:
+    """전용 Gmail 의 맞춤 채용 메일 모양 점검. 저장소 로그가 공개되므로 받는 사람 이름·주소는 가리고,
+    보낸 곳 도메인, 공고 링크 모양(값은 가림), 링크 글자(공고 제목 = 공개 정보)만 보여 준다."""
+    import email
+    import imaplib
+    import os
+    from email.header import decode_header, make_header
+
+    user, pw = os.environ.get("GMAIL_USER", "").strip(), os.environ.get("GMAIL_APP_PASSWORD", "").replace(" ", "").strip()
+    out = ["## [메일 점검] 맞춤 채용 메일"]
+    if not user or not pw:
+        out.append("- GMAIL_USER / GMAIL_APP_PASSWORD 가 없어 건너뜀")
+        return out
+    local = user.split("@")[0]
+
+    def hide(t: str) -> str:
+        t = t.replace(user, "[메일]").replace(local, "[아이디]")
+        return re.sub(r"[가-힣]{2,4}\s*님", "[이름]님", t)
+
+    try:
+        box = imaplib.IMAP4_SSL("imap.gmail.com")
+        box.login(user, pw)
+        box.select("INBOX", readonly=True)
+        _, ids = box.search(None, "ALL")
+        ids = ids[0].split()[-limit:]
+    except Exception as e:
+        out.append(f"- 메일함 접속 실패: {type(e).__name__} (앱 비밀번호·IMAP 사용 설정 확인 필요)")
+        return out
+    out.append(f"- 메일함 접속 성공, 최근 {len(ids)}통 점검")
+    for mid in reversed(ids):
+        _, raw = box.fetch(mid, "(RFC822)")
+        msg = email.message_from_bytes(raw[0][1])
+        sender = re.findall(r"@([\w.-]+)", str(msg.get("From", "")))
+        dom = sender[0].lower() if sender else "-"
+        subj = hide(str(make_header(decode_header(msg.get("Subject", "")))))
+        html = ""
+        for part in msg.walk():
+            if part.get_content_type() == "text/html":
+                html = part.get_payload(decode=True).decode(part.get_content_charset() or "utf-8", "replace")
+                break
+        out.append(f"### {msg.get('Date', '')[:25]} · 보낸 곳 {dom} · 제목 {subj[:80]}")
+        if not any(dom.endswith(d) for d in JOB_MAIL_DOMAINS):
+            continue
+        anchors = re.findall(r'<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', html, re.S | re.I)
+        shapes = {}
+        for href, text in anchors:
+            u = urlsplit(href)
+            shape = f"{u.netloc}{u.path}?" + "&".join(sorted(k.split("=")[0] for k in u.query.split("&") if k))
+            txt = hide(strip_tags(text))[:60]
+            shapes.setdefault(shape, []).append(txt)
+        for shape, texts in sorted(shapes.items(), key=lambda kv: -len(kv[1]))[:8]:
+            out.append(f"  - 링크 {len(texts)}개 · {shape[:150]} · 예: {[t for t in texts if t][:3]}")
+    box.logout()
+    return out
+
+
 def main() -> int:
     from .sources import GibaSource, Work24Source
     lines = ["# 크롤링 후보 사이트 점검", ""]
@@ -177,6 +236,7 @@ def main() -> int:
     lines += dry_run(GibaSource(max_pages=3)) + [""]
     time.sleep(3)
     lines += dry_run(Work24Source(keywords=["전기설계", "전기 진주", "전기기사"])) + [""]
+    lines += probe_mailbox() + [""]
     report = "\n".join(lines)
     print(report)
     with open("site_check.md", "w", encoding="utf-8") as f:
