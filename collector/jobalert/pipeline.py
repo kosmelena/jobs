@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import time
 from datetime import datetime, timedelta, timezone
 
 from . import dedup
@@ -73,11 +74,14 @@ def ai_pass(store: Store, profile: dict | None, new_ids: list[str], reviewer=Non
         docs = store.get_postings(take)
         done: dict[str, dict] = {}
         stats["status"] = "ok"
+        pause = float(os.environ.get("GEMINI_PAUSE_SEC") or 4) if limit > 1 else 0
         for i, doc_id in enumerate(take):
             doc = docs.get(doc_id)
             fit = (doc or {}).get("fit") or {}
             if not doc or fit.get("pv") != pv or fit.get("method") != "rule" or fit.get("score") is None:
                 continue
+            if i and pause and getattr(reviewer, "pace", True):
+                time.sleep(pause)                  # 무료 등급 분당 한도에 덜 걸리게 천천히
             try:
                 ai = reviewer.review(doc, profile)
             except QuotaExceeded:

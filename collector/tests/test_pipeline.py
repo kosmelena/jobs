@@ -177,7 +177,9 @@ class _FakeModels:
 def _reviewer(answers):
     client = type("C", (), {})()
     client.models = _FakeModels(answers)
-    return GeminiReviewer("x", ["m1", "m2"], client=client), client.models
+    r = GeminiReviewer("x", ["m1", "m2"], client=client)
+    r.pace = False
+    return r, client.models
 
 
 GOOD = '{"job_class":"적합","job_score":30,"qual_score":20,"qual_status":"충족","reasons":["전기안전관리 직무예요","전기산업기사 요건을 갖췄어요"]}'
@@ -267,3 +269,10 @@ def test_notify_off(tmp_path, monkeypatch):
     monkeypatch.setenv("NOTIFY_MODE", "off")
     st = send_live(_store_with_device(tmp_path), {"a": {"notify_state": "pending"}}, sender=lambda t, d: None)
     assert st["status"] == "off"
+
+
+def test_reviewer_quota_then_missing_model_is_quota():
+    r, _ = _reviewer([_Err(429), _Err(404)])
+    import pytest
+    with pytest.raises(QuotaExceeded):
+        r.review(_doc(), PROFILE)
