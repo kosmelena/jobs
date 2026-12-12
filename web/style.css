@@ -211,3 +211,13 @@ body.modal-open { overflow:hidden; }
 .sheet.confirm { text-align:center; }
 .sheet.confirm .del-title { font-weight:700; margin:6px 0 4px; line-height:1.45; }
 button.danger { background:#f04452; color:#fff; }
+
+/* 요약 카드 (2026-12-12): 앱 제목 바로 아래, 파란 카드 안에 큰 숫자. 숫자 위아래 여백을 같게 */
+main { padding-top:4px; }
+.summary { background:linear-gradient(135deg, var(--primary) 0%, var(--sky) 100%); color:#fff; border-radius:20px;
+  padding:18px 20px; margin:0 0 14px; box-shadow:0 6px 18px rgba(47,107,255,.22); }
+.summary .big { font-size:30px; font-weight:800; line-height:1.15; margin:0; color:#fff; }
+.summary .delta { margin:14px 0 0; padding-top:14px; border-top:1px solid rgba(255,255,255,.28); gap:6px; font-size:13px; }
+.summary .delta:empty { display:none; }
+.summary .delta span { background:rgba(255,255,255,.2); color:#fff; padding:5px 10px; border-radius:999px; font-weight:700; }
+.summary .delta .muted { color:#fff; opacity:1; }
