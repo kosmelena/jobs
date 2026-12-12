@@ -118,6 +118,9 @@ def dry_run(source) -> list[str]:
                + (f"· 참고: {getattr(source, 'note', '')}" if getattr(source, "note", "") else ""))
     ps = [apply_first_filter(p) for p in r.postings]
     out.append("- 1차 거르기: " + ", ".join(f"{k} {v}" for k, v in Counter(p.filter_status for p in ps).items()))
+    if source.name == "giba":
+        kinds = Counter("경남일자리포털 직접 등록" if "/ri/rcrtNoti/gnRcrt/" in (p.url or "") else "사람인 연계" for p in ps)
+        out.append("- 공고 종류: " + ", ".join(f"{k} {v}" for k, v in kinds.items()))
     out.append("- 근무지 값 예시: " + " | ".join(list(dict.fromkeys(p.work_region or "-" for p in ps))[:12]))
     for p in [p for p in ps if p.filter_status == "candidate"][:8] + ps[:3]:
         out.append(f"  - [{p.filter_status}] {p.company} · {p.title} · {p.work_region} · 마감 {p.deadline} · {p.filter_reason}")
@@ -299,12 +302,12 @@ def probe_incruit_rss() -> list[str]:
 def main() -> int:
     from .sources import GibaSource, Work24Source
     lines = ["# 크롤링 후보 사이트 점검", ""]
-    lines += probe_giba_search() + [""]
     time.sleep(3)
     lines += dry_run(GibaSource(max_pages=3)) + [""]
     time.sleep(3)
     lines += dry_run(Work24Source(keywords=["전기설계", "전기 진주", "전기기사"])) + [""]
-    lines += inspect(*TARGETS[2]) + [""]
+    from .sources import IncruitSource
+    lines += dry_run(IncruitSource(max_pages=2)) + [""]
     lines += probe_mailbox() + [""]
     report = "\n".join(lines)
     print(report)

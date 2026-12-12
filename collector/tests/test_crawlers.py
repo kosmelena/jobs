@@ -86,3 +86,39 @@ def test_giba_stops_when_page_ignored(monkeypatch):
     s = GibaSource(max_pages=3, pause=0)
     r = s.run()
     assert r.raw_count == 2 and "page" in s.note
+
+
+# ── 인크루트 경남 목록 ──
+from datetime import date as _date
+from jobalert.sources.incruit import parse_list as incruit_parse, IncruitSource
+
+INCRUIT_HTML = """
+<div class="cPrdlists_cols"><div class="cPrdlists_box"><div class="cPrdlists_box_pos">
+<a href='https://job.incruit.com/jobdb_info/jobpost.asp?job=2611200001648' title="중소기업 컨설팅 전문가 모집"></a>
+<div class="cPrdlists_box_text"><div class="cCpName">삼성생명</div><div class="cTitle"><strong>중소기업 컨설팅...</strong></div></div></div>
+<div class="cUtil"><div class="cDate">채용시</div></div></div></div>
+<ul><li class="c_col">
+  <div class="cell_first"><div class="cl_top"><a href="https://job.incruit.com/company/1/">무림페이퍼(주)</a></div></div>
+  <div class="cell_mid"><div class="cl_top"><a href="https://job.incruit.com/jobdb_info/jobpost.asp?job=2611170003747">공무(전기) 신입 채용</a></div>
+  <div class="cl_md"><span>신입</span><span>초대졸↑</span><span>경남 진주시</span><span>정규직</span></div></div>
+  <div class="cell_last"><div class="cl_btm"><span>~01.05 (화)</span></div></div>
+</li></ul>
+<a href='https://job.incruit.com/jobdb_info/jobpost.asp?job=2611200001648' title="중소기업 컨설팅 전문가 모집"></a>
+"""
+
+
+def test_incruit_parse_rows():
+    rows = {r["id"]: r for r in incruit_parse(INCRUIT_HTML, today=_date(2026, 12, 12))}
+    assert set(rows) == {"2611200001648", "2611170003747"}
+    a = rows["2611200001648"]
+    assert a["company"] == "삼성생명" and a["always"] and a["deadline"] is None
+    b = rows["2611170003747"]
+    assert b["title"] == "공무(전기) 신입 채용" and b["location"] == "경남 진주시"
+    assert b["deadline"] == "2027-01-05"
+
+
+def test_incruit_normalize_passes_filter():
+    from jobalert.filters import apply_first_filter
+    r = {x["id"]: x for x in incruit_parse(INCRUIT_HTML, today=_date(2026, 12, 12))}["2611170003747"]
+    p = apply_first_filter(IncruitSource().normalize(r))
+    assert p.filter_status == "candidate" and p.url.endswith("job=2611170003747")
