@@ -151,8 +151,33 @@ def probe_giba_search() -> list[str]:
     out.append(f"- 페이지 안 검색 이름 후보: {names[:20]}")
     forms = re.findall(r'<input[^>]+name=["\']([^"\']+)', r.text)
     out.append(f"- 입력칸 이름: {sorted(set(forms))[:30]}")
+    # 'keywords' 주변 글자와, 화면 스크립트 안의 API 주소·검색 조건 이름
+    flat = r.text.replace('\\"', '"')
+    for m in list(re.finditer(r"keywords", flat))[:4]:
+        out.append(f"  - keywords 주변: {flat[max(0, m.start() - 150):m.end() + 150]!r}")
+    scripts = list(dict.fromkeys(re.findall(r'src="(/_next/static/[^"]+\.js)"', r.text)))
+    out.append(f"- 스크립트 {len(scripts)}개")
+    seen = set()
+    for src in scripts[:40]:
+        url = urljoin(LIST_URL, src)
+        if not allowed(url)[0]:
+            continue
+        try:
+            js = requests.get(url, headers={"User-Agent": UA}, timeout=30).text
+        except requests.RequestException:
+            continue
+        hits = set(re.findall(r'["`\'](/(?:api|ri|v\d)[A-Za-z0-9_/\-${}.]*)["`\']', js))
+        hits |= set(re.findall(r'https?://[A-Za-z0-9.\-]+(?:/[A-Za-z0-9_/\-.]*)?api[A-Za-z0-9_/\-.]*', js))
+        new = sorted(h for h in hits if h not in seen)
+        seen |= hits
+        if "keywords" in js or "rcrt" in js.lower():
+            for m in list(re.finditer(r"keywords", js))[:3]:
+                out.append(f"  - [{src.split('/')[-1][:30]}] keywords 주변: {js[max(0, m.start() - 160):m.end() + 160]!r}")
+        if new:
+            out.append(f"  - [{src.split('/')[-1][:30]}] 주소 후보: {new[:25]}")
+        time.sleep(0.5)
     base_ids = {str((c.get('data') or {}).get('jobSeq')) for c in base.get("content") or []}
-    for name in GIBA_PARAM_CANDIDATES:
+    for name in GIBA_PARAM_CANDIDATES[:0]:
         time.sleep(2)
         try:
             r2, d2 = get({name: "전기"})
