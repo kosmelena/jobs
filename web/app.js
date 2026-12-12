@@ -29,8 +29,8 @@ const CHEERS = [
   { e: "🐚", t: "New! 허인경 우렁각시\n상시채용(1명)" },
   { e: "⚡", t: "전기의 축복이 김봉원에게 내리소서,\n신의 직장이 나타날지니..." },
 ];
-const SUM_TITLE = { candidate: "봉원이님이 아직 안 본 새 공고", liked: "봉원이님의 찜 보관함", skipped: "관심없음으로 넘긴 공고" };
-const SEC_TITLE = { candidate: "✨ 새로 들어온 공고", liked: "❤️ 찜한 공고", skipped: "🙅 관심없는 공고" };
+// 맨 위 큰 숫자 앞 글자 (예: "✨ New 11건")
+const SUM_LABEL = { candidate: "✨ New", liked: "❤️ 찜", skipped: "🙅 관심없음" };
 // 목록 하트: 비어 있는 빨간 테두리 하트, 누르면 빨갛게 채워짐(.on)
 const HEART_SVG = '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 20.6l-1.3-1.2C5.6 14.8 2.5 12 2.5 8.6 2.5 5.8 4.7 3.6 7.5 3.6c1.6 0 3.1.7 4.5 2 1.4-1.3 2.9-2 4.5-2 2.8 0 5 2.2 5 5 0 3.4-3.1 6.2-8.2 10.8L12 20.6z"/></svg>';
 const PUBLIC_SOURCES = new Set(["alio", "cleaneye", "gojobs", "gyeongnam"]);
@@ -254,14 +254,12 @@ function render() {
   const isToday = (t) => t && new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date(t)) === today;
   const fresh = list.filter((r) => isToday(r.first_seen)).length;
   const soon = list.filter((r) => { const d = daysLeft(r.deadline); return d !== null && d >= 0 && d <= 3; }).length;
-  $("sum-title").textContent = SUM_TITLE[current] || "공고";
-  $("sum-count").textContent = `${list.length}건`;
+  $("sum-count").textContent = `${SUM_LABEL[current] || "공고"} ${list.length}건`;
   $("sum-delta").innerHTML = current === "candidate"
     ? `<span class="up">▲ 오늘 ${fresh}건 새로 찾았어요</span>${soon ? ` <span class="soon">⏰ 마감 임박 ${soon}건</span>` : ""}`
     : current === "liked"
       ? (soon ? `<span class="soon">⏰ 마감 3일 안 남은 찜 ${soon}건, 서둘러요!</span>` : '<span class="up">차근차근 지원해 봐요 💪</span>')
       : '<span class="muted">혹시 마음이 바뀌면 되돌릴 수 있어요 👀</span>';
-  $("sec-title").textContent = SEC_TITLE[current] || "공고";
   $("empty").innerHTML = { candidate: "새 공고를 다 확인했어요 🌱<br><span class=\"small\">10분마다 새로 찾아보고 있어요!</span>", liked: "아직 찜한 공고가 없어요 🤍<br><span class=\"small\">마음에 드는 공고에 하트를 눌러 보세요</span>", skipped: "관심없음으로 넘긴 공고가 없어요 🙂" }[current] || "";
   $("list").innerHTML = list.map((r) => {
     const d = daysLeft(r.deadline);
