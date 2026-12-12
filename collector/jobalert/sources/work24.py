@@ -96,17 +96,23 @@ class Work24Source(Source):
         for i, kw in enumerate(self.keywords):
             if i:
                 time.sleep(self.pause)
-            resp = http_get(LIST_URL, {
-                "srcKeyword": kw, "sortField": "DATE", "sortOrderBy": "DESC",
-                "resultCnt": 50, "pageIndex": 1, "currentPageNo": 1,
-            })
+            try:
+                resp = http_get(LIST_URL, {
+                    "srcKeyword": kw, "sortField": "DATE", "sortOrderBy": "DESC",
+                    "resultCnt": 50, "pageIndex": 1, "currentPageNo": 1,
+                })
+            except Exception as e:  # 접속 안 됨(점검·일시 장애): 한 단어 실패로 전체를 버리지 않음
+                failures.append(f"{kw}: {type(e).__name__}")
+                if not out and len(failures) >= 2:
+                    break             # 처음부터 연달아 안 되면 사이트가 멈춘 것 → 기다리지 말고 다음 차례에
+                continue
             if resp.status_code != 200:
                 failures.append(f"{kw}: HTTP {resp.status_code}")
                 continue
             for r in parse_list(resp.text):
                 out.setdefault(r["id"], r)
         if failures and not out:
-            raise SourceError("; ".join(failures))
+            raise SourceError("고용24 접속 실패(사이트 점검·일시 장애일 수 있음, 다음 차례에 다시 시도): " + "; ".join(failures))
         return list(out.values())
 
     def normalize(self, r):
