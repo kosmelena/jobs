@@ -72,6 +72,21 @@ class JsonStore:
     def list_device_tokens(self):
         return [d["token"] for d in self._read("devices", []) if d.get("token")]
 
+    def get_profile(self):
+        return self._read("profile", None)
+
+    def get_meta(self, name):
+        return self._read("meta", {}).get(name, {})
+
+    def put_meta(self, name, data):
+        all_ = self._read("meta", {})
+        all_[name] = data
+        self._write("meta", all_)
+
+    def scorable_postings(self):
+        return {k: v for k, v in self._read("postings", {}).items()
+                if v.get("filter_status") in ("candidate", "needs_review")}
+
     def acquire_lock(self, owner, ttl_minutes=15):
         lock = self._read("lock", {})
         now = datetime.now(timezone.utc)

@@ -8,7 +8,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const show = (id, on = true) => { $(id).hidden = !on; };
 
 const TAB_NOTICE = {
-  candidate: "🧪 시험 단계: 지역·키워드로만 1차로 거른 후보예요. 실제 전기 기술직인지 AI 판정(2단계)은 아직 하지 않아요.",
+  candidate: "🎯 적합도는 설정 > 내 정보와 공고에 적힌 내용을 비교한 점수예요. 공고에 안 적힌 조건은 '확인 필요'로 봐요.",
   liked: "❤️ 하트를 누른 공고를 모아 뒀어요. 하트를 다시 누르면 빠져요.",
   skipped: "🙅 관심없음으로 넘긴 공고예요. '되돌리기'를 누르면 새 공고로 돌아가요.",
 };
@@ -198,7 +198,8 @@ function daysLeft(deadline) {
 function render() {
   const sort = $("sort").value; const region = $("region").value;
   let list = rows.filter((r) => !region || r.region_status === region);
-  if (sort === "deadline") list = [...list].sort((a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999"));
+  if (sort === "fit") list = [...list].sort((a, b) => (b.fit_score ?? -1) - (a.fit_score ?? -1));
+  else if (sort === "deadline") list = [...list].sort((a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999"));
   // 최신순: 채용 사이트의 등록·수정 일시 기준(같으면 앱이 먼저 찾은 순서). 사이트 날짜가 없는 공고는 뒤로.
   else list = [...list].sort((a, b) => (b.site_updated || b.posted_date || "").localeCompare(a.site_updated || a.posted_date || "")
     || String(b.first_seen || "").localeCompare(String(a.first_seen || "")));
@@ -229,7 +230,7 @@ function render() {
       <div class="row"><span class="avatar">${av}</span><div class="body"><div class="co">${esc(r.company || "기관명 미기재")} · ${esc((r.sources || []).map((s) => SOURCE_LABEL[s.source] || s.source).join(", "))}${siteUpdated(r) ? ` <span class="when">${esc(siteUpdated(r))}</span>` : ""}</div>
       <div class="ti">${esc(r.title)}</div></div>${pill}</div>
       <button class="heart ${markOf(r.id) === "like" ? "on" : ""}" data-heart="${esc(r.id)}" aria-label="찜">${HEART_SVG}</button>
-      <div class="meta"><span class="chip ${r.region_status === "unknown" ? "warn" : "region"}">📍 ${reg}</span>${kws}${r.is_unified_recruit ? '<span class="chip warn">📎 통합공채·첨부 확인</span>' : ""}</div>
+      <div class="meta">${fitChip(r)}<span class="chip ${r.region_status === "unknown" ? "warn" : "region"}">📍 ${reg}</span>${kws}${r.is_unified_recruit ? '<span class="chip warn">📎 통합공채·첨부 확인</span>' : ""}</div>
     </li>`;
   }).join("");
   document.querySelectorAll(".item").forEach((li) => li.addEventListener("click", () => openDetail(li.dataset.id)));
@@ -251,6 +252,28 @@ function render() {
   }));
 }
 
+// 적합도: 80점 이상 초록, 60점 이상 파랑, 그 아래 회색. 점수가 없으면 표시 안 함
+function fitTone(n) { return n >= 80 ? "fit-hi" : n >= 60 ? "fit-mid" : "fit-lo"; }
+function fitChip(r) {
+  const n = r.fit_score; if (typeof n !== "number") return "";
+  return `<span class="chip fit ${fitTone(n)}">🎯 ${n}점</span>`;
+}
+const QUAL_TONE = { "충족": "ok", "미충족": "warn", "확인 필요": "" };
+function fitBox(r) {
+  const f = r.fit;
+  if (!f) return '<div class="fitbox"><b>🎯 적합도</b> <span class="muted">다음 수집 때 계산돼요</span></div>';
+  if (typeof f.score !== "number") return `<div class="fitbox"><b>🎯 적합도</b> <span class="muted">${esc((f.reasons || [])[0] || "점수 미산정")}</span></div>`;
+  const p = f.parts || {};
+  const bar = (label, v, max) => `<div class="fbar"><span>${label}</span><i><em style="width:${Math.round((v / max) * 100)}%"></em></i><span class="muted">${v}/${max}</span></div>`;
+  return `<div class="fitbox">
+    <div class="fithead"><span class="fitnum ${fitTone(f.score)}">${f.score}<small>점</small></span>
+      <span class="chip ${QUAL_TONE[f.qual_status] ?? ""}">자격요건 ${esc(f.qual_status)}</span>${f.info === "부족" ? '<span class="chip warn">정보 부족</span>' : ""}</div>
+    <ul class="reasons">${(f.reasons || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+    ${bar("직무", p.job ?? 0, 35)}${bar("자격·경력", p.qual ?? 0, 35)}${bar("근무지", p.region ?? 0, 20)}${bar("급여·고용", p.pay ?? 0, 10)}
+    <p class="muted small">${f.method === "ai" ? "🤖 AI 판단 포함" : "📏 공고 글자 기준 자동 계산"} · 원문을 꼭 확인해 주세요</p>
+  </div>`;
+}
+
 async function openDetailById(id) {
   let r = rows.find((x) => x.id === id);
   if (!r) {
@@ -269,6 +292,7 @@ function openDetail(id) {
   $("detail").innerHTML = `
     <button class="secondary" id="back">← 목록으로</button>
     <h2 style="margin-top:12px">${esc(r.title)}</h2>
+    ${fitBox(r)}
 
     <dl>
       <dt>기관·회사</dt><dd>${v(r.company)}</dd>
@@ -279,7 +303,6 @@ function openDetail(id) {
       <dt>고용형태</dt><dd>${v(r.employment_type)}</dd>
       <dt>급여</dt><dd>${v(r.salary)}</dd>
       <dt>1차 결과</dt><dd>${v(r.filter_reason)}</dd>
-      <dt>직무 판정</dt><dd><span class="muted">미판정 (2단계에서 AI 판정 예정)</span></dd>
       <dt>출처</dt><dd>${(r.sources || []).map((s) => esc(SOURCE_LABEL[s.source] || s.source)).join(", ")}</dd>
       <dt>공고 일시</dt><dd>${siteUpdated(r) ? esc(siteUpdated(r)) + (r.site_updated_kind ? ` <span class="muted">(${esc(r.site_updated_kind)})</span>` : "") : '<span class="muted">사이트가 날짜를 주지 않음</span>'}</dd>
     </dl>

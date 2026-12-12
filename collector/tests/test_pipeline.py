@@ -86,3 +86,66 @@ def test_posting_summary_for_notification():
 def test_notification_title_short():
     from jobalert.notify import notification_title
     assert notification_title({"matched_region": "진주"}) == "⚡ New"
+
+
+# ── 적합도(무료 규칙 방식) ──
+from jobalert.analysis import rule_score, _salary_max_manwon
+
+PROFILE = {"jobs": ["전기안전관리"], "certs": ["전기산업기사"], "career_years": 2, "education": "전문대졸",
+           "employment": ["정규직"], "salary_min": 3000, "commute": "adjacent"}
+
+
+def _doc(**kw):
+    base = {"title": "전기안전관리자 모집", "company": "한빛", "region_status": "core", "matched_region": "진주",
+            "matched_keywords": ["전기안전관리"], "career": "경력무관", "employment_type": "정규직",
+            "salary": "연봉 3,200만원", "summary": "자격: 전기산업기사 이상", "filter_status": "candidate"}
+    base.update(kw)
+    return base
+
+
+def test_score_no_profile_has_no_number():
+    assert rule_score(_doc(), None)["score"] is None
+
+
+def test_score_good_match_is_high():
+    f = rule_score(_doc(), PROFILE)
+    assert f["score"] >= 90 and f["qual_status"] == "충족"
+    assert 1 <= len(f["reasons"]) <= 3
+
+
+def test_higher_cert_required_is_unmet_but_still_scored():
+    f = rule_score(_doc(summary="자격: 전기기사 필수"), PROFILE)
+    assert f["qual_status"] == "미충족" and f["score"] is not None
+    assert any("전기기사" in r for r in f["reasons"])
+
+
+def test_career_shortfall_lowers_score():
+    hi = rule_score(_doc(), PROFILE)["score"]
+    lo = rule_score(_doc(career="경력 5년 이상"), PROFILE)
+    assert lo["score"] < hi and lo["qual_status"] == "미충족"
+
+
+def test_adjacent_region_respects_commute():
+    near = rule_score(_doc(region_status="adjacent", matched_region="함안"), PROFILE)["parts"]["region"]
+    far = rule_score(_doc(region_status="adjacent", matched_region="함안"), dict(PROFILE, commute="core"))["parts"]["region"]
+    assert near > far
+
+
+def test_salary_parse():
+    assert _salary_max_manwon("연봉 3,000~3,500만원") == 3500
+    assert _salary_max_manwon("월급 250만원") == 3000
+    assert _salary_max_manwon("회사내규에 따름") is None
+
+
+def test_pipeline_scores_and_rescores_on_profile_change(tmp_path):
+    import json, os
+    store = JsonStore(str(tmp_path))
+    run_all(store, [Fake("s1", [ROW])], force=True)
+    doc = next(iter(store.all_postings().values()))
+    assert doc["fit"]["score"] is None              # 내 정보 없음
+    with open(os.path.join(tmp_path, "profile.json"), "w", encoding="utf-8") as f:
+        json.dump(PROFILE, f, ensure_ascii=False)
+    log = run_all(store, [Fake("s1", [ROW])], force=True)
+    assert log["rescored"] == 1
+    assert isinstance(next(iter(store.all_postings().values()))["fit_score"], int)
+    assert run_all(store, [Fake("s1", [ROW])], force=True)["rescored"] == 0

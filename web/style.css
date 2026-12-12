@@ -158,3 +158,18 @@ body.detail-open main { padding-bottom:calc(env(safe-area-inset-bottom) + 100px)
 .checks label:has(input:checked) { border-color:var(--primary); background:#eaf1ff; color:var(--primary); font-weight:700; }
 .checks label:has(input:checked)::before { content:"✓"; }
 .profile .checks + input { margin-top:10px; }
+
+/* 적합도 */
+.chip.fit { font-weight:700; }
+.chip.fit-hi, .fitnum.fit-hi { color:#0f9e64; } .chip.fit-hi { background:#e6f8f0; }
+.chip.fit-mid, .fitnum.fit-mid { color:var(--primary); } .chip.fit-mid { background:#eaf1ff; }
+.chip.fit-lo, .fitnum.fit-lo { color:#6b7684; } .chip.fit-lo { background:#f2f4f6; }
+.fitbox { background:#f7faff; border:1px solid #e3ecff; border-radius:16px; padding:14px 16px; margin:12px 0; }
+.fithead { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.fitnum { font-size:34px; font-weight:800; line-height:1; margin-right:4px; }
+.fitnum small { font-size:15px; font-weight:700; margin-left:2px; }
+.reasons { margin:10px 0 8px; padding-left:2px; list-style:none; font-size:14.5px; line-height:1.55; }
+.fbar { display:grid; grid-template-columns:64px 1fr 44px; align-items:center; gap:8px; font-size:12.5px; margin:5px 0; }
+.fbar i { height:7px; background:#e8edf5; border-radius:99px; overflow:hidden; }
+.fbar em { display:block; height:100%; background:linear-gradient(90deg,#2f6bff,#5ab8ff); border-radius:99px; }
+.fbar span:last-child { text-align:right; }
