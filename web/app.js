@@ -35,7 +35,7 @@ const SUM_LABEL = { candidate: "✨ New", liked: "❤️ 찜", skipped: "🙅 �
 const HEART_SVG = '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 20.6l-1.3-1.2C5.6 14.8 2.5 12 2.5 8.6 2.5 5.8 4.7 3.6 7.5 3.6c1.6 0 3.1.7 4.5 2 1.4-1.3 2.9-2 4.5-2 2.8 0 5 2.2 5 5 0 3.4-3.1 6.2-8.2 10.8L12 20.6z"/></svg>';
 const PUBLIC_SOURCES = new Set(["alio", "cleaneye", "gojobs", "gyeongnam"]);
 const REGION_LABEL = { core: "핵심지역", adjacent: "인접지역", unknown: "근무지 확인 필요", out: "대상 외" };
-const SOURCE_LABEL = { alio: "잡알리오", cleaneye: "클린아이", gojobs: "나라일터", gyeongnam: "경남 일자리정보", saramin: "사람인", giba: "경남일자리포털", work24: "고용24" };
+const SOURCE_LABEL = { alio: "잡알리오", cleaneye: "클린아이", gojobs: "나라일터", gyeongnam: "경남 일자리정보", saramin: "사람인", giba: "경남일자리포털", work24: "고용24", incruit: "인크루트", saramin_mail: "사람인 메일링" };
 
 // 채용 사이트가 알려 준 등록·수정 시각 → "12/11 16시08분" (사이트가 날짜만 주면 "12/11")
 function fmtKst(t, withTime) {
@@ -405,6 +405,18 @@ window.addEventListener("popstate", closeDetail);
 
 // ── 내 정보(적합도 계산용) : profile/main 문서 하나. 로그인한 허용 사용자만 읽고 쓴다 ──
 const splitList = (v) => String(v || "").split(/[,，、]/).map((x) => x.trim()).filter(Boolean);
+// 예전 희망 직무 선택지 → 새 단순 분류 (저장된 내 정보를 열면 자동으로 바꿔 보여 줌)
+const OLD_JOBS = {
+  "전기설계": "전기 설계", "전기CAD·도면": "전기 설계", "전기견적·적산": "전기 설계", "전력계통·전력기술": "전기 설계",
+  "전기공사 시공(현장)": "전기 시공", "전기공사 시공": "전기 시공", "소방전기 시공": "전기 시공",
+  "전기공사 공무·현장관리": "전기 공무", "전기감리": "전기 감리", "전기설계·감리": "전기 설계",
+  "전기안전관리자(선임)": "전기 안전관리", "전기안전관리": "전기 안전관리",
+  "공장 전기공무(설비보전)": "설비 보전", "생산설비 유지보수": "설비 보전", "전기설비 유지보수": "설비 보전",
+  "건물·시설 전기관리": "시설 관리", "시설·건물 관리": "시설 관리", "계장·자동제어(PLC)": "자동제어·계장",
+  "발전소 운전·정비": "발전·변전 운영", "변전소·배전 운영": "발전·변전 운영", "발전·변전 운영": "발전·변전 운영",
+  "송배전·선로(전기원)": "송배전 선로",
+};
+
 async function loadProfile() {
   const { doc, getDoc } = fb.fs; const f = $("profile-form");
   try {
@@ -412,7 +424,7 @@ async function loadProfile() {
     const p = snap.exists() ? snap.data() : {};
     const names = [...new Set([...f.querySelectorAll(".checks")].map((b) => b.dataset.name))];
     names.forEach((name) => {
-      const have = new Set(p[name] || []);
+      const have = new Set((p[name] || []).map((v) => (name === "jobs" ? OLD_JOBS[v] || v : v)));
       f.querySelectorAll(`.checks[data-name="${name}"] input`).forEach((i) => { i.checked = have.has(i.value); have.delete(i.value); });
       const etc = f.elements[`${name}_etc`]; if (etc) etc.value = [...have].join(", ");
     });
@@ -452,12 +464,16 @@ async function loadSettings() {
   const { collection, getDocs } = fb.fs;
   try {
     const snap = await getDocs(collection(fb.db, "source_state"));
-    $("source-state").innerHTML = snap.docs.map((d) => {
+    // 꺼 둔(비활성) 출처는 숨김. 사람인 메일링은 수집기가 생기기 전까지 '준비 중'으로 보여 줌
+    const docs = snap.docs.filter((d) => d.data().last_status !== "disabled");
+    const hasMail = docs.some((d) => d.id === "saramin_mail");
+    $("source-state").innerHTML = docs.map((d) => {
       const s = d.data();
       const st = { ok: "정상", error: "실패", disabled: "비활성" }[s.last_status] || s.last_status || "-";
       return `<li><b>${esc(s.label || d.id)}</b> — ${esc(st)}${s.verified ? "" : ' <span class="chip warn">수집 방식 확인 중</span>'}<br>
         <span class="muted">마지막 성공 ${esc(s.last_success || "없음")}${s.last_error ? ` · 오류: ${esc(s.last_error)}` : ""}</span></li>`;
-    }).join("") || '<li class="muted">아직 수집 기록이 없어요.</li>';
+    }).join("") + (hasMail ? "" : `<li><b>사람인 메일링</b> — 준비 중 <span class="chip warn">메일 모양 확인 중</span><br>
+        <span class="muted">사람인 맞춤 채용 메일이 도착하면 모양을 확인해서 연결할 예정이에요.</span></li>`);
   } catch (err) {
     $("source-state").innerHTML = `<li class="error">불러오기 실패: ${esc(err.code || err.message)}</li>`;
   }

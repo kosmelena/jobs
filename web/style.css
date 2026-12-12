@@ -196,3 +196,9 @@ body.modal-open { overflow:hidden; }
 @keyframes fade { from { opacity:0 } to { opacity:1 } }
 @keyframes pop { from { transform:scale(.92); opacity:0 } to { transform:scale(1); opacity:1 } }
 @keyframes beat { 0%,100% { transform:scale(1) } 15% { transform:scale(1.15) } 30% { transform:scale(1) } }
+
+.checks.two { display:grid; grid-template-columns:1fr 1fr; }
+.checks.two label { flex-direction:column; align-items:flex-start; gap:2px; border-radius:14px; padding:10px 12px; position:relative; }
+.checks.two label:has(input:checked)::before { position:absolute; top:8px; right:10px; }
+.checks label small { display:block; font-size:11px; color:var(--sub); font-weight:400; }
+.guide .ratio { display:block; margin-top:6px; padding:8px 10px; border-radius:10px; background:var(--bg, #f3f6fb); font-size:13px; color:var(--ink); }
