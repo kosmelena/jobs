@@ -8,7 +8,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from . import dedup
-from .analysis import AI_JOB_CLASS, GeminiReviewer, QuotaExceeded, merge_ai, profile_version, rule_score
+from .analysis import AI_JOB_CLASS, GeminiReviewer, QuotaExceeded, merge_ai, profile_key, profile_version, rule_score
 from .filters import apply_first_filter
 from .models import Posting
 from .sources.base import Source, mask
@@ -52,6 +52,7 @@ def score_doc(doc: dict, profile: dict | None, pv: str | None) -> None:
         return
     fit = rule_score(doc, profile)
     fit["pv"] = pv
+    fit["pk"] = profile_key(profile)
     doc["fit"] = fit
     doc["fit_score"] = fit["score"]
 
@@ -108,7 +109,16 @@ def ai_pass(store: Store, profile: dict | None, new_ids: list[str], reviewer=Non
 def rescore_if_profile_changed(store: Store, profile: dict | None, new_ids: list[str] | None = None) -> int:
     """내 정보가 바뀌면 남아 있는 공고 전부를 다시 계산한다(바뀌지 않으면 읽지 않음)."""
     pv = profile_version(profile)
-    if store.get_meta("score").get("pv") == pv:
+    meta = store.get_meta("score")
+    if meta.get("pv") == pv:
+        if profile and not meta.get("pk"):
+            # 한 번만: 예전에 계산된 점수(AI 판단 포함)는 그대로 두고 '내 정보 열쇠'만 붙인다
+            docs = {k: d for k, d in store.scorable_postings().items() if (d.get("fit") or {}).get("pv") == pv}
+            for d in docs.values():
+                d["fit"]["pk"] = profile_key(profile)
+            if docs:
+                store.put_postings(docs)
+            store.put_meta("score", dict(meta, pk=True))
         return 0
     docs = store.scorable_postings()
     for d in docs.values():
@@ -117,7 +127,7 @@ def rescore_if_profile_changed(store: Store, profile: dict | None, new_ids: list
         new_ids.extend(sorted(docs, key=lambda k: str(docs[k].get("first_seen") or ""), reverse=True))
     if docs:
         store.put_postings(docs)
-    store.put_meta("score", {"pv": pv, "at": now_iso(), "count": len(docs)})
+    store.put_meta("score", {"pv": pv, "at": now_iso(), "count": len(docs), "pk": True})
     return len(docs)
 
 
