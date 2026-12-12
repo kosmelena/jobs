@@ -110,7 +110,7 @@ button, .item, a.button, select { touch-action:manipulation; }
 /* 첫 화면에서 공고가 바로 보이도록 위쪽을 촘촘하게 */
 .summary { padding:6px 4px 14px; }
 .summary .hi { font-size:15px; }
-.summary .big { font-size:36px; margin:0 0 2px; }
+.summary .big { font-size:32px; margin:0 0 2px; }
 .summary .delta { font-size:13.5px; }
 .banner { padding:14px 18px; margin-bottom:16px; border-radius:18px; }
 .banner .b-small { display:none; }
