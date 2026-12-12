@@ -174,7 +174,7 @@ async function loadList(tab) {
     if (tab === "candidate") {
       const q = query(collection(fb.db, "postings"), where("filter_status", "==", "candidate"), orderBy("first_seen", "desc"), limit(300));
       const snap = await getDocs(q);
-      rows = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((r) => !markOf(r.id));
+      rows = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((r) => !markOf(r.id) && r.job_class !== "excluded");
     } else {
       const want = tab === "liked" ? "like" : "skip";
       const ids = Object.keys(marks).filter((id) => marks[id].s === want);

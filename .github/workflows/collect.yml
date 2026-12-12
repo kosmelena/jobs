@@ -24,6 +24,10 @@ jobs:
       GYEONGNAM_PATH: ${{ vars.GYEONGNAM_PATH }}
       EXTRA_REGIONS: ${{ vars.EXTRA_REGIONS }}
       FIRESTORE_ENABLED: "1"
+      # 제미나이(무료 등급) 적합도 판단 — 키가 없으면 규칙 점수만 쓴다
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+      GEMINI_MAX_PER_RUN: ${{ vars.GEMINI_MAX_PER_RUN }}
     steps:
       - name: 설정 확인
         id: cfg

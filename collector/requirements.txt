@@ -1,3 +1,4 @@
 requests>=2.31
 firebase-admin>=6.5
 beautifulsoup4>=4.12
+google-genai>=1.0
