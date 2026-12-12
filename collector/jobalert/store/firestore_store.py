@@ -8,6 +8,8 @@
 - run_logs/{자동ID}            실행별 건수·실패 기록
 - devices/{사용자UID}          푸시 토큰 (PWA 가 저장)
 - system/lock                  동시 실행 방지
+- system/score                 적합도 계산에 쓴 내 정보 버전
+- profile/main                 내 정보(앱에서 입력)
 """
 from __future__ import annotations
 
@@ -77,6 +79,23 @@ class FirestoreStore:
 
     def list_device_tokens(self):
         return [d.get("token") for d in (s.to_dict() for s in self.db.collection("devices").stream()) if d.get("token")]
+
+    def get_profile(self):
+        snap = self.db.collection("profile").document("main").get()
+        return snap.to_dict() if snap.exists else None
+
+    def get_meta(self, name):
+        snap = self.db.collection("system").document(name).get()
+        return (snap.to_dict() or {}) if snap.exists else {}
+
+    def put_meta(self, name, data):
+        self.db.collection("system").document(name).set(data)
+
+    def scorable_postings(self):
+        """1차에서 제외되지 않은 공고 전부(내 정보가 바뀌었을 때만 한 번 읽는다)."""
+        from google.cloud.firestore_v1.base_query import FieldFilter
+        q = self.db.collection("postings").where(filter=FieldFilter("filter_status", "in", ["candidate", "needs_review"]))
+        return {s.id: s.to_dict() for s in q.stream()}
 
     def acquire_lock(self, owner, ttl_minutes=15):
         ref = self.db.collection("system").document("lock")

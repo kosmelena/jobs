@@ -6,6 +6,7 @@ import json
 from datetime import datetime, timedelta, timezone
 
 from . import dedup
+from .analysis import profile_version, rule_score
 from .filters import apply_first_filter
 from .models import Posting
 from .sources.base import Source, mask
@@ -43,7 +44,31 @@ def _due(store: Store, source: Source, force: bool) -> bool:
     return datetime.now(KST) - datetime.fromisoformat(last) >= gap
 
 
-def process_source(store: Store, source: Source, force: bool = False) -> dict:
+def score_doc(doc: dict, profile: dict | None, pv: str | None) -> None:
+    """공고 문서에 적합도(fit)를 붙인다. 1차 제외 공고는 계산하지 않는다."""
+    if doc.get("filter_status") == "excluded":
+        return
+    fit = rule_score(doc, profile)
+    fit["pv"] = pv
+    doc["fit"] = fit
+    doc["fit_score"] = fit["score"]
+
+
+def rescore_if_profile_changed(store: Store, profile: dict | None) -> int:
+    """내 정보가 바뀌면 남아 있는 공고 전부를 다시 계산한다(바뀌지 않으면 읽지 않음)."""
+    pv = profile_version(profile)
+    if store.get_meta("score").get("pv") == pv:
+        return 0
+    docs = store.scorable_postings()
+    for d in docs.values():
+        score_doc(d, profile, pv)
+    if docs:
+        store.put_postings(docs)
+    store.put_meta("score", {"pv": pv, "at": now_iso(), "count": len(docs)})
+    return len(docs)
+
+
+def process_source(store: Store, source: Source, force: bool = False, profile: dict | None = None) -> dict:
     stats = {"source": source.name, "status": "skipped", "message": "", "fetched": 0,
              "new": 0, "updated": 0, "unchanged": 0, "merged": 0,
              "candidate": 0, "needs_review": 0, "excluded": 0}
@@ -85,6 +110,7 @@ def process_source(store: Store, source: Source, force: bool = False) -> dict:
     for p, h, known, doc_id in todo:
         existing = pending.get(doc_id) or existing_map.get(doc_id)
         doc = _merge(existing, p, h, started)
+        score_doc(doc, profile, profile_version(profile))
         if existing is None:
             stats["new"] += 1
         elif not known:
@@ -154,17 +180,29 @@ def run_all(store: Store, sources: list[Source], force: bool = False) -> dict:
     try:
         started = now_iso()
         per_source = []
+        try:
+            profile = store.get_profile()
+        except Exception as e:  # 내 정보를 못 읽어도 수집은 계속
+            print(f"[score] 내 정보 읽기 실패: {type(e).__name__}", flush=True)
+            profile = None
         for s in sources:
             try:
                 t0 = datetime.now(KST)
-                st = process_source(store, s, force)
+                st = process_source(store, s, force, profile)
                 per_source.append(st)
                 print(f"[{s.name}] {st.get('status')} 받음 {st.get('fetched', 0)} · 새 {st.get('new', 0)} · "
                       f"변경 {st.get('updated', 0)} · 묶음 {st.get('merged', 0)} · "
                       f"{(datetime.now(KST) - t0).seconds}초 {st.get('message', '')}", flush=True)
             except Exception as e:  # 저장 단계 오류도 다른 출처에 영향 없게
                 per_source.append({"source": s.name, "status": "error", "message": mask(f"{type(e).__name__}: {e}")[:500]})
-        log = {"started": started, "finished": now_iso(), "sources": per_source}
+        rescored = 0
+        try:
+            rescored = rescore_if_profile_changed(store, profile)
+            if rescored:
+                print(f"[score] 내 정보가 바뀌어 공고 {rescored}건 적합도 다시 계산", flush=True)
+        except Exception as e:
+            print(f"[score] 다시 계산 실패: {mask(f'{type(e).__name__}: {e}')[:200]}", flush=True)
+        log = {"started": started, "finished": now_iso(), "sources": per_source, "rescored": rescored}
         store.add_run_log(log)
         return log
     finally:
