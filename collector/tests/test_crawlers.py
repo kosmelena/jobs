@@ -122,3 +122,43 @@ def test_incruit_normalize_passes_filter():
     r = {x["id"]: x for x in incruit_parse(INCRUIT_HTML, today=_date(2026, 12, 12))}["2611170003747"]
     p = apply_first_filter(IncruitSource().normalize(r))
     assert p.filter_status == "candidate" and p.url.endswith("job=2611170003747")
+
+
+def test_work24_keeps_partial_results_when_some_keywords_time_out(monkeypatch):
+    import requests
+    from jobalert.sources import work24 as w
+
+    calls = {"n": 0}
+
+    class R:
+        status_code = 200
+        text = ""
+
+    def fake_get(url, params=None, **kw):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise requests.ConnectTimeout("timeout")
+        return R()
+
+    monkeypatch.setattr(w, "http_get", fake_get)
+    monkeypatch.setattr(w, "parse_list", lambda html: [{"id": f"k{calls['n']}", "title": "전기"}])
+    src = w.Work24Source(keywords=["a", "b", "c"], pause=0)
+    assert len(src.fetch_raw()) == 2
+
+
+def test_work24_stops_early_when_site_down(monkeypatch):
+    import pytest
+    import requests
+    from jobalert.sources import work24 as w
+    from jobalert.sources.base import SourceError
+
+    calls = {"n": 0}
+
+    def down(url, params=None, **kw):
+        calls["n"] += 1
+        raise requests.ConnectTimeout("timeout")
+
+    monkeypatch.setattr(w, "http_get", down)
+    with pytest.raises(SourceError):
+        w.Work24Source(keywords=["a", "b", "c", "d"], pause=0).fetch_raw()
+    assert calls["n"] == 2
