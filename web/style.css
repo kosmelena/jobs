@@ -221,3 +221,8 @@ main { padding-top:4px; }
 .summary .delta:empty { display:none; }
 .summary .delta span { background:rgba(255,255,255,.2); color:#fff; padding:5px 10px; border-radius:999px; font-weight:700; }
 .summary .delta .muted { color:#fff; opacity:1; }
+/* 요약 카드 작게 (2026-12-12 사용자: 너무 큼) */
+.summary { padding:12px 16px; border-radius:16px; margin:0 0 12px; box-shadow:0 3px 10px rgba(47,107,255,.16); }
+.summary .big { font-size:21px; }
+.summary .delta { margin:10px 0 0; padding-top:10px; font-size:12px; }
+.summary .delta span { padding:4px 9px; }
