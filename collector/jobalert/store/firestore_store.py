@@ -97,6 +97,22 @@ class FirestoreStore:
         q = self.db.collection("postings").where(filter=FieldFilter("filter_status", "in", ["candidate", "needs_review"]))
         return {s.id: s.to_dict() for s in q.stream()}
 
+    def find_by_company(self, company_norm):
+        """같은 회사(정규화한 이름) 공고만 읽는다 — 다른 사이트의 같은 공고 찾기용."""
+        from google.cloud.firestore_v1.base_query import FieldFilter
+        q = self.db.collection("postings").where(filter=FieldFilter("company_norm", "==", company_norm))
+        return {s.id: s.to_dict() for s in q.stream()}
+
+    def all_postings(self):
+        """전체 공고(한 번 정리할 때만 씀)."""
+        return {s.id: s.to_dict() for s in self.db.collection("postings").stream()}
+
+    def get_marks(self):
+        return {s.id: (s.to_dict() or {}).get("items", {}) for s in self.db.collection("marks").stream()}
+
+    def put_marks(self, uid, items):
+        self.db.collection("marks").document(uid).set({"items": items}, merge=True)
+
     def acquire_lock(self, owner, ttl_minutes=15):
         ref = self.db.collection("system").document("lock")
         now = datetime.now(timezone.utc)

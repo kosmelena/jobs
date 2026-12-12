@@ -226,7 +226,7 @@ async function loadList(tab) {
     } else {
       const want = tab === "liked" ? "like" : "skip";
       const ids = Object.keys(marks).filter((id) => marks[id].s === want);
-      const got = await fetchByIds(ids);
+      const got = (await fetchByIds(ids)).filter((r) => r.filter_status !== "merged");
       const at = (id) => String(marks[id]?.at?.seconds ?? marks[id]?.at ?? "");
       rows = got.sort((a, b) => at(b.id).localeCompare(at(a.id)));
     }
@@ -375,6 +375,7 @@ async function openDetailById(id) {
     const { doc, getDoc } = fb.fs;
     try { const snap = await getDoc(doc(fb.db, "postings", id)); if (snap.exists()) r = { id: snap.id, ...snap.data() }; } catch {}
   }
+  if (r?.merged_into) return openDetailById(r.merged_into);   // 다른 사이트의 같은 공고로 합쳐진 경우
   if (r) { if (!rows.find((x) => x.id === id)) rows.push(r); openDetail(id); } else toast("공고를 찾지 못했어요");
 }
 
@@ -382,8 +383,13 @@ function openDetail(id) {
   const r = rows.find((x) => x.id === id); if (!r) return;
   const m = markOf(id);
   const v = (x) => (x ? esc(x) : '<span class="muted">미기재</span>');
+  // 대표 링크 = 원출처(회사 홈페이지·공공기관 공시·경남일자리포털 직접 등록), 모르면 가장 먼저 올라온 곳
+  const label = (s) => SOURCE_LABEL[s] || s;
   const links = (r.sources || []).filter((s) => s.url);
   const main = r.url || links[0]?.url;
+  const mainSrc = r.primary_source || links.find((s) => s.url === main)?.source;
+  const others = links.filter((s) => s.url !== main);
+  const srcList = [...(r.sources || [])].sort((a, b) => (b.source === mainSrc) - (a.source === mainSrc));
   $("detail").innerHTML = `
     <button class="secondary" id="back">← 목록으로</button>
     <h2 style="margin-top:12px">${esc(r.title)}</h2>
@@ -398,12 +404,13 @@ function openDetail(id) {
       <dt>고용형태</dt><dd>${v(r.employment_type)}</dd>
       <dt>급여</dt><dd>${v(r.salary)}</dd>
       <dt>1차 결과</dt><dd>${v(r.filter_reason)}</dd>
-      <dt>출처</dt><dd>${(r.sources || []).map((s) => esc(SOURCE_LABEL[s.source] || s.source)).join(", ")}</dd>
+      <dt>출처</dt><dd>${srcList.map((s) => esc(label(s.source)) + (s.source === mainSrc && srcList.length > 1 ? ' <span class="chip ok">대표</span>' : "")).join(", ")}${srcList.length > 1 ? ` <span class="muted small">(${srcList.length}곳에 올라온 같은 공고)</span>` : ""}</dd>
       <dt>공고 일시</dt><dd>${siteUpdated(r) ? esc(siteUpdated(r)) + (r.site_updated_kind ? ` <span class="muted">(${esc(r.site_updated_kind)})</span>` : "") : '<span class="muted">사이트가 날짜를 주지 않음</span>'}</dd>
     </dl>
     ${r.summary ? `<details><summary>출처가 제공한 내용</summary><p class="small" style="white-space:pre-wrap">${esc(r.summary)}</p></details>` : ""}
-    ${main ? `<a class="button" href="${esc(main)}" target="_blank" rel="noopener noreferrer">채용공고 확인하기 👉</a>` : '<p class="notice">원문 링크가 없어요. 원문 확인 필요.</p>'}
-    ${links.length > 1 ? links.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" class="small">${esc(SOURCE_LABEL[s.source] || s.source)}에서 보기</a>`).join(" · ") : ""}
+    ${main ? `<a class="button" href="${esc(main)}" target="_blank" rel="noopener noreferrer">채용공고 확인하기 👉</a>
+      <p class="muted small center">${esc(label(mainSrc))}${r.primary_reason ? ` · ${esc(r.primary_reason)}` : ""}로 연결돼요</p>` : '<p class="notice">원문 링크가 없어요. 원문 확인 필요.</p>'}
+    ${others.length ? `<p class="small center">다른 곳에서 보기: ${others.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(label(s.source))}</a>`).join(" · ")}</p>` : ""}
   `;
   $("detail").insertAdjacentHTML("beforeend", `
     <div class="mark-bar">

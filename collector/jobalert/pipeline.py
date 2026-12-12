@@ -48,7 +48,7 @@ def _due(store: Store, source: Source, force: bool) -> bool:
 
 def score_doc(doc: dict, profile: dict | None, pv: str | None) -> None:
     """공고 문서에 적합도(fit)를 붙인다. 1차 제외 공고는 계산하지 않는다."""
-    if doc.get("filter_status") == "excluded":
+    if doc.get("filter_status") in ("excluded", "merged"):
         return
     fit = rule_score(doc, profile)
     fit["pv"] = pv
@@ -161,8 +161,21 @@ def process_source(store: Store, source: Source, force: bool = False, profile: d
     # 2) 기존 문서를 한 번에 읽고(묶음 요청), 합친 결과를 한 번에 저장(묶음 쓰기)
     existing_map = store.get_postings(list({t[3] for t in todo})) if todo else {}
     pending: dict[str, dict] = {}
+    by_company: dict[str, dict[str, dict]] = {}   # 회사별 기존 공고(이번 실행 안에서 한 번만 읽음)
     for p, h, known, doc_id in todo:
         existing = pending.get(doc_id) or existing_map.get(doc_id)
+        if existing is None and not known:
+            # 지문이 안 맞아도 같은 회사·비슷한 제목·같은 마감일이면 다른 사이트의 같은 공고로 묶는다
+            cn = dedup.norm_company(p.company)
+            if cn:
+                if cn not in by_company:
+                    by_company[cn] = store.find_by_company(cn)
+                group = dict(by_company[cn])
+                group.update({k: v for k, v in pending.items() if v.get("company_norm") == cn})
+                dup = dedup.find_duplicate(p, group)
+                if dup:
+                    doc_id = dup
+                    existing = group[dup]
         doc = _merge(existing, p, h, started)
         score_doc(doc, profile, profile_version(profile))
         if scored_ids is not None and profile and doc.get("filter_status") != "excluded":
@@ -176,6 +189,8 @@ def process_source(store: Store, source: Source, force: bool = False, profile: d
         else:
             stats["updated"] += 1
         pending[doc_id] = doc
+        if doc.get("company_norm") and doc["company_norm"] in by_company:
+            by_company[doc["company_norm"]][doc_id] = doc
         index[p.source_id] = [doc_id, h]
     if pending:
         store.put_postings(pending)
@@ -188,10 +203,19 @@ def process_source(store: Store, source: Source, force: bool = False, profile: d
 
 
 def _merge(existing: dict | None, p: Posting, h: str, seen_at: str) -> dict:
-    ref = {"source": p.source, "source_id": p.source_id, "url": p.url, "last_seen": seen_at}
+    doc = _merge_inner(existing, p, h, seen_at)
+    doc["company_norm"] = dedup.norm_company(doc.get("company"))
+    return dedup.apply_primary(doc)
+
+
+def _merge_inner(existing: dict | None, p: Posting, h: str, seen_at: str) -> dict:
+    # posted: 그 사이트에 올라온 날(원출처를 모를 때 '가장 먼저 올라온 곳'을 고르는 데 씀)
+    ref = {"source": p.source, "source_id": p.source_id, "url": p.url, "last_seen": seen_at,
+           "posted": p.posted_date or (p.site_updated or "")[:10] or None}
     if existing is None:
         doc = p.to_dict()
         doc.update({
+            "owner": f"{p.source}:{p.source_id}",   # 제목·마감일 등 본문 칸을 채운 출처
             "sources": [dict(ref, first_seen=seen_at)],
             "first_seen": seen_at, "last_seen": seen_at, "content_hash": h,
             "changes": [],
@@ -206,13 +230,17 @@ def _merge(existing: dict | None, p: Posting, h: str, seen_at: str) -> dict:
     sources.append(dict(ref, first_seen=(prev or {}).get("first_seen", seen_at)))
     doc["sources"] = sources
     doc["last_seen"] = seen_at
-    if prev is not None or not doc.get("site_updated"):
+    first = (existing.get("sources") or [{}])[0]
+    owner = existing.get("owner") or f"{first.get('source')}:{first.get('source_id')}"
+    if (prev is not None and owner == f"{p.source}:{p.source_id}") or not doc.get("site_updated"):
         for k in _SITE_TIME:
             doc[k] = getattr(p, k)
 
-    # 같은 출처에서 내용이 바뀐 경우 변경 이력 기록
-    if prev is not None:
-        changed = {k: [existing.get(k), getattr(p, k)] for k in _WATCHED if existing.get(k) != getattr(p, k)}
+    # 본문을 채운 출처에서 내용이 바뀐 경우 변경 이력 기록(묶인 다른 사이트의 표기 차이는 무시)
+    if prev is not None and owner == f"{p.source}:{p.source_id}":
+        # 링크(url)는 출처별 목록에 따로 있고, 대표 링크는 원출처 규칙으로 다시 고르므로 여기서는 비교하지 않음
+        changed = {k: [existing.get(k), getattr(p, k)] for k in _WATCHED
+                   if k != "url" and existing.get(k) != getattr(p, k)}
         if changed:
             doc.setdefault("changes", []).append({"at": seen_at, "fields": changed})
             doc["changes"] = doc["changes"][-10:]
@@ -222,13 +250,105 @@ def _merge(existing: dict | None, p: Posting, h: str, seen_at: str) -> dict:
             for k in ("filter_status", "filter_reason", "region_status", "matched_region", "matched_keywords",
                       "is_unified_recruit"):
                 doc[k] = getattr(p, k)
-    else:
+    elif prev is None:
         # 다른 출처의 같은 공고: 비어 있던 칸만 채운다(있는 값은 덮어쓰지 않음)
         for k, v in p.to_dict().items():
             if doc.get(k) in (None, "", []) and v not in (None, "", []):
                 doc[k] = v
+        # 새로 묶인 사이트 쪽 정보로 1차 통과가 된다면(예: 근무지가 이쪽에만 적힘) 더 좋은 판정을 따른다
+        rank = {"candidate": 0, "needs_review": 1, "excluded": 2}
+        if rank.get(p.filter_status, 9) < rank.get(existing.get("filter_status"), 9):
+            for k in ("filter_status", "filter_reason", "region_status", "matched_region", "matched_keywords"):
+                doc[k] = getattr(p, k)
     doc["content_hash"] = h
     return doc
+
+
+DEDUP_VERSION = 2
+
+
+def _absorb(a: dict, b: dict) -> None:
+    """이미 따로 저장된 같은 공고 b 를 a 에 합친다(a 가 남음)."""
+    have = {(s.get("source"), s.get("source_id")) for s in a.get("sources", [])}
+    a["sources"] = a.get("sources", []) + [s for s in b.get("sources", []) if (s.get("source"), s.get("source_id")) not in have]
+    for k, v in b.items():
+        if k in ("sources", "changes", "fit", "fit_score", "notify_state", "owner") or k.startswith("ai"):
+            continue
+        if a.get(k) in (None, "", []) and v not in (None, "", []):
+            a[k] = v
+    rank = {"candidate": 0, "needs_review": 1, "excluded": 2}
+    if rank.get(b.get("filter_status"), 9) < rank.get(a.get("filter_status"), 9):
+        for k in ("filter_status", "filter_reason", "region_status", "matched_region", "matched_keywords"):
+            a[k] = b.get(k)
+        if b.get("fit"):
+            a["fit"], a["fit_score"] = b.get("fit"), b.get("fit_score")
+    a["first_seen"] = min(filter(None, [a.get("first_seen"), b.get("first_seen")]), default=a.get("first_seen"))
+
+
+def tidy_duplicates(store: Store) -> dict | None:
+    """한 번만: 예전 기준으로 따로 저장된 같은 공고를 하나로 합치고, 회사 이름 칸·원출처 링크를 채운다.
+
+    합쳐진 쪽은 지우지 않고 filter_status='merged', merged_into=남은 공고ID 로 표시만 한다(앱에서 안 보임).
+    찜·관심없음·삭제 표시는 남은 공고로 옮긴다.
+    """
+    if store.get_meta("dedup").get("v") == DEDUP_VERSION:
+        return None
+    docs = store.all_postings()
+    changed: dict[str, dict] = {}
+    for doc_id, d in docs.items():
+        before = (d.get("company_norm"), d.get("url"), d.get("primary_source"), d.get("owner"))
+        d["company_norm"] = dedup.norm_company(d.get("company"))
+        if not d.get("owner") and d.get("sources"):
+            f = d["sources"][0]
+            d["owner"] = f"{f.get('source')}:{f.get('source_id')}"
+            f.setdefault("posted", d.get("posted_date") or (d.get("site_updated") or "")[:10] or None)
+        dedup.apply_primary(d)
+        if before != (d.get("company_norm"), d.get("url"), d.get("primary_source"), d.get("owner")):
+            changed[doc_id] = d
+
+    groups: dict[str, list[str]] = {}
+    for doc_id, d in docs.items():
+        if d.get("company_norm") and d.get("filter_status") != "merged":
+            groups.setdefault(d["company_norm"], []).append(doc_id)
+    moved: dict[str, str] = {}
+    for ids in groups.values():
+        if len(ids) < 2:
+            continue
+        ids.sort(key=lambda i: str(docs[i].get("first_seen") or ""))
+        kept: list[str] = []
+        for b in ids:
+            a = next((k for k in kept if dedup.docs_same(docs[k], docs[b])), None)
+            if a is None:
+                kept.append(b)
+                continue
+            _absorb(docs[a], docs[b])
+            dedup.apply_primary(docs[a])
+            docs[b].update({"filter_status": "merged", "merged_into": a})
+            changed[a], changed[b] = docs[a], docs[b]
+            moved[b] = a
+
+    if moved:
+        # 출처별 색인이 남은 공고를 가리키게 → 다음 수집부터 그 공고에 합쳐짐
+        idx_cache: dict[str, dict] = {}
+        for b, a in moved.items():
+            for s in docs[b].get("sources", []):
+                src = s.get("source")
+                if src not in idx_cache:
+                    idx_cache[src] = store.load_index(src)
+                for sid, v in idx_cache[src].items():
+                    if v and v[0] == b:
+                        v[0] = a
+        for src, idx in idx_cache.items():
+            store.save_index(src, idx)
+        for uid, items in store.get_marks().items():
+            add = {moved[b]: m for b, m in items.items() if b in moved and moved[b] not in items}
+            if add:
+                store.put_marks(uid, add)
+    if changed:
+        store.put_postings(changed)
+    info = {"v": DEDUP_VERSION, "at": now_iso(), "merged": len(moved), "updated": len(changed)}
+    store.put_meta("dedup", info)
+    return info
 
 
 def run_all(store: Store, sources: list[Source], force: bool = False) -> dict:
@@ -245,6 +365,12 @@ def run_all(store: Store, sources: list[Source], force: bool = False) -> dict:
         except Exception as e:  # 내 정보를 못 읽어도 수집은 계속
             print(f"[score] 내 정보 읽기 실패: {type(e).__name__}", flush=True)
             profile = None
+        try:
+            tidy = tidy_duplicates(store)
+            if tidy:
+                print(f"[dedup] 예전 중복 공고 정리: 합침 {tidy['merged']}건 · 고친 문서 {tidy['updated']}건", flush=True)
+        except Exception as e:  # 정리에 실패해도 수집은 계속(다음 실행에서 다시 시도)
+            print(f"[dedup] 정리 실패: {mask(f'{type(e).__name__}: {e}')[:200]}", flush=True)
         for s in sources:
             try:
                 t0 = datetime.now(KST)
