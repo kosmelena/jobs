@@ -111,6 +111,26 @@ def profile_version(profile: dict | None) -> str | None:
     return hashlib.sha1(json.dumps(clean, ensure_ascii=False, sort_keys=True, default=str).encode()).hexdigest()[:10]
 
 
+def profile_key(profile: dict | None) -> str | None:
+    """앱(web/app.js profileKey)과 똑같은 모양의 '내 정보 열쇠'. 공고 fit.pk 에 넣어 두면
+    앱이 '이 점수가 지금 내 정보로 계산된 것인지' 알 수 있다(다르면 앱이 바로 다시 계산해 보여 줌)."""
+    if not profile:
+        return None
+
+    def num(v):
+        if v in (None, ""):
+            return None
+        v = float(v)
+        return int(v) if v.is_integer() else v
+
+    def arr(v):
+        return sorted(v or [])
+
+    return json.dumps([arr(profile.get("jobs")), arr(profile.get("certs")), arr(profile.get("employment")),
+                       num(profile.get("career_years")), profile.get("education") or None, num(profile.get("salary_min")),
+                       profile.get("commute") or "adjacent"], ensure_ascii=False, separators=(",", ":"))
+
+
 def _text(doc: dict) -> str:
     return " ".join(str(doc.get(k) or "") for k in
                     ("title", "job_field", "career", "education", "employment_type", "salary", "summary"))

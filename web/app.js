@@ -71,7 +71,7 @@ async function boot() {
   auth.onAuthStateChanged(fb.authInst, (u) => {
     user = u;
     show("login", !u); show("app", !!u);
-    if (u) { loadMarks().then(handleDeepLink); showWelcome(); }
+    if (u) { Promise.all([loadMarks(), loadMyProfile()]).then(handleDeepLink); showWelcome(); }
   });
 
   $("login-form").addEventListener("submit", async (e) => {
@@ -231,6 +231,7 @@ async function loadList(tab) {
       rows = got.sort((a, b) => at(b.id).localeCompare(at(a.id)));
     }
     if (current !== tab) return;
+    applyLocalFit(rows);
     render();
   } catch (err) {
     $("list").innerHTML = `<li class="error">불러오기 실패: ${esc(err.code || err.message)}<br><span class="small">권한이 없다면 README의 'allowedUsers 등록'을 확인해 주세요.</span></li>`;
@@ -347,6 +348,135 @@ async function confirmDelete(yes) {
   render();
 }
 
+// ── 적합도 규칙 점수 (collector/jobalert/analysis.py rule_score 를 그대로 옮김 — 한쪽을 바꾸면 다른 쪽도 같이 바꿀 것) ──
+// 내 정보를 저장하면 서버가 다시 계산하기 전까지 앱이 이 규칙으로 바로 점수를 보여 준다.
+const JOB_HINTS = {"전기 설계": ["전기설계", "설계", "CAD", "캐드", "도면", "견적", "적산"], "전기 시공": ["전기공사", "시공", "배선", "내선", "설치", "소방전기"], "전기 공무": ["공무", "현장관리", "공사관리"], "전기 감리": ["감리"], "전기 안전관리": ["안전관리", "전기안전", "선임"], "설비 보전": ["보전", "유지보수", "설비관리", "생산설비", "공무", "정비"], "시설 관리": ["시설관리", "건물관리", "빌딩", "영선", "시설", "기전", "아파트"], "자동제어·계장": ["계장", "PLC", "자동제어", "제어", "계측"], "발전·변전 운영": ["발전", "변전", "송배전", "배전", "운전원"], "송배전 선로": ["송배전", "송전", "배전", "선로", "전기원", "가공", "지중"], "전기설계": ["전기설계", "설계"], "전기CAD·도면": ["CAD", "캐드", "도면"], "전기견적·적산": ["견적", "적산"], "전력계통·전력기술": ["전력기술", "계통", "전력"], "전기공사 시공(현장)": ["전기공사", "시공", "배선", "내선", "현장"], "전기공사 공무·현장관리": ["공무", "현장관리", "공사관리"], "소방전기 시공": ["소방전기", "소방"], "공장 전기공무(설비보전)": ["공무", "보전", "공장", "설비"], "생산설비 유지보수": ["유지보수", "설비관리", "보수", "보전", "생산설비"], "계장·자동제어(PLC)": ["계장", "PLC", "자동제어", "제어"], "전기감리": ["감리"], "전기안전관리자(선임)": ["안전관리", "전기안전", "선임"], "건물·시설 전기관리": ["시설관리", "건물관리", "빌딩", "영선", "시설", "기전"], "발전소 운전·정비": ["발전", "운전원", "정비"], "변전소·배전 운영": ["변전", "배전", "수배전"], "송배전·선로(전기원)": ["송배전", "송전", "선로", "전기원", "가공"], "전기설비 유지보수": ["유지보수", "설비관리", "설비보전", "전기보전", "전기설비", "보수"], "전기공사 시공": ["전기공사", "시공", "배선", "내선", "공사현장"], "전기안전관리": ["안전관리", "전기안전"], "시설·건물 관리": ["시설관리", "건물관리", "빌딩", "영선", "시설"], "전기설계·감리": ["설계", "감리", "CAD", "캐드"]};
+const CERT_COVERS = {"전기기사": ["전기기능사", "전기기사", "전기산업기사"], "전기산업기사": ["전기기능사", "전기산업기사"], "전기기능사": ["전기기능사"], "전기공사기사": ["전기공사기사", "전기공사산업기사"], "전기공사산업기사": ["전기공사산업기사"], "소방설비기사(전기)": ["소방설비기사(전기)"]};
+const CERT_PATTERNS = {
+  "전기기사": /(?<!산업)(?<!공사)전기기사/g,
+  "전기산업기사": /(?<!공사)전기산업기사/g,
+  "전기기능사": /전기기능사/g,
+  "전기공사기사": /전기공사기사/g,
+  "전기공사산업기사": /전기공사산업기사/g,
+  "소방설비기사(전기)": /소방설비(?:산업)?기사(?:전기|\(전기\))/g,
+};
+const SEP_RE = /[ \t\r\n·ㆍ・\/,_-]/g;
+const squash = (t) => String(t || "").replace(SEP_RE, "").toUpperCase();
+// 서버와 같은 모양의 '내 정보 열쇠' — 공고의 fit.pk 와 다르면 아직 예전 내 정보로 계산된 점수
+function profileKey(p) {
+  if (!p) return null;
+  const num = (v) => (v === undefined || v === null || v === "" ? null : Number(v));
+  const arr = (v) => [...(v || [])].sort();
+  return JSON.stringify([arr(p.jobs), arr(p.certs), arr(p.employment), num(p.career_years), p.education || null, num(p.salary_min), p.commute || "adjacent"]);
+}
+function postingCerts(sq) {
+  const found = []; let allPref = true;
+  for (const [name, pat] of Object.entries(CERT_PATTERNS)) {
+    pat.lastIndex = 0; let m;
+    while ((m = pat.exec(sq))) {
+      if (!found.includes(name)) found.push(name);
+      if (!sq.slice(m.index + m[0].length, m.index + m[0].length + 20).includes("우대")) allPref = false;
+    }
+  }
+  return [found, found.length ? allPref : false];
+}
+function careerNeed(doc, sq) {
+  const src = squash(doc.career) + "|" + sq;
+  const m = src.match(/경력(\d+(?:\.\d+)?)년|(\d+(?:\.\d+)?)년이상/);
+  if (m) return ["경력", parseFloat(m[1] || m[2])];
+  if (src.includes("무관") || src.includes("신입경력") || src.includes("신입/경력")) return ["무관", 0];
+  if (src.includes("신입")) return ["신입", 0];
+  if (squash(doc.career).includes("경력")) return ["경력", null];
+  return ["모름", null];
+}
+function salaryMax(text) {
+  if (!text) return null;
+  const t = String(text).replaceAll(",", "");
+  let nums = [...t.matchAll(/(\d+(?:\.\d+)?)\s*만\s*원/g)].map((x) => parseFloat(x[1]));
+  if (!nums.length) nums = [...t.matchAll(/(\d{7,})\s*원/g)].map((x) => parseFloat(x[1]) / 10000);
+  if (!nums.length) return null;
+  let best = Math.max(...nums);
+  if (/월\s*(급|급여)?\s*\d|월급|월\s*\d/.test(t) && best < 1500) best *= 12;
+  return best;
+}
+const g = (n) => String(+n.toFixed(2));
+function ruleScore(doc, profile) {
+  if (!profile) return { score: null, method: "rule", reasons: ["설정 > 내 정보를 입력하면 적합도를 계산해요"], qual_status: "확인 필요", info: "부족" };
+  const raw = ["title", "job_field", "career", "education", "employment_type", "salary", "summary"].map((k) => String(doc[k] ?? "")).join(" ");
+  const sq = squash(raw);
+  const reasons = []; let unknown = 0;
+  const wanted = profile.jobs || [];
+  const hits = wanted.filter((w) => (JOB_HINTS[w] || [w]).some((h) => sq.includes(squash(h))));
+  const kw = doc.matched_keywords || [];
+  const strong = kw.some((k) => !k.startsWith("NCS:") && !["전기", "전력", "배전", "변전", "발전설비"].includes(k));
+  let job;
+  if (hits.length) { job = 35; reasons.push(`💼 희망 직무(${hits.slice(0, 2).join(", ")})와 맞아요`); }
+  else if (strong) { job = wanted.length ? 22 : 28; reasons.push("💼 전기 직무예요" + (wanted.length ? " (희망 직무와는 조금 달라요)" : "")); }
+  else if (kw.length) { job = 15; reasons.push("💼 전기 관련 단어만 보여서 실제 직무는 확인 필요해요"); unknown++; }
+  else { job = 10; reasons.push("💼 모집표(첨부)에서 직무 확인이 필요해요"); unknown++; }
+  const have = new Set(); (profile.certs || []).forEach((c) => (CERT_COVERS[c] || [c]).forEach((x) => have.add(x)));
+  const [need, onlyPref] = postingCerts(sq);
+  let cert, certStatus = "확인 필요";
+  if (need.length) {
+    const label = need.slice(0, 2).join("·");
+    if (need.some((n) => have.has(n))) { cert = 20; certStatus = "충족"; reasons.push(`📜 공고 자격(${label}${onlyPref ? " 우대" : ""})을 갖췄어요`); }
+    else if (onlyPref) { cert = 14; certStatus = "충족"; reasons.push(`📜 ${label}는 우대 조건이에요(필수 아님)`); }
+    else if (!(profile.certs || []).length) { cert = 8; reasons.push(`📜 공고에 ${label}가 적혀 있어요 · 내 자격증 미입력`); unknown++; }
+    else { cert = 5; certStatus = "미충족"; reasons.push(`📜 공고에 ${label}가 적혀 있어요(아직 없음)`); }
+  } else { cert = 12; unknown++; }
+  const [kind, years] = careerNeed(doc, sq);
+  const mine = profile.career_years ?? null;
+  let career, careerStatus = "확인 필요";
+  if (kind === "무관" || kind === "신입") { career = 15; careerStatus = "충족"; }
+  else if (kind === "경력" && years !== null && mine !== null) {
+    if (mine >= years) { career = 15; careerStatus = "충족"; }
+    else { career = Math.max(0, Math.round(15 - (years - mine) * 5)); careerStatus = "미충족"; reasons.push(`🛠️ 경력 ${g(years)}년 이상 요구 · 봉원이 ${g(mine)}년`); }
+  } else if (kind === "경력" && mine !== null && years === null) { career = mine >= 1 ? 11 : 5; careerStatus = mine >= 1 ? "충족" : "확인 필요"; }
+  else { career = 8; unknown++; }
+  const qual = cert + career;
+  const qualStatus = [certStatus, careerStatus].includes("미충족") ? "미충족" : certStatus === "충족" && careerStatus === "충족" ? "충족" : "확인 필요";
+  const rs = doc.region_status; const place = doc.matched_region || ""; const commute = profile.commute || "adjacent";
+  let region;
+  if (rs === "core" && (commute !== "jinju" || place === "진주")) region = 20;
+  else if (rs === "core") { region = 6; reasons.push(`📍 ${place}는 통근 범위(진주) 밖이에요`); }
+  else if (rs === "adjacent") { region = commute === "adjacent" ? 15 : 4; if (region === 4) reasons.push(`📍 ${place}는 통근 범위(${commute === "jinju" ? "진주" : "진주·사천"}) 밖이에요`); }
+  else if (rs === "out") region = 0;
+  else { region = 8; unknown++; }
+  const wantEmp = profile.employment || [];
+  const empText = squash([doc.employment_type, doc.title].filter(Boolean).join(" "));
+  let emp;
+  if (!wantEmp.length) emp = 5;
+  else if (!empText || !["정규", "계약", "기간제", "무기"].some((x) => empText.includes(x))) emp = 3;
+  else {
+    let ok = false;
+    for (const w of wantEmp) ok = ok || (w === "계약직" ? /(?<!무기)계약|기간제/.test(empText) : empText.includes(squash(w).slice(0, 2)));
+    emp = ok ? 5 : 1; if (!ok) reasons.push("📝 원하는 고용형태와 달라요");
+  }
+  const wantPay = profile.salary_min; const payMax = salaryMax(doc.salary);
+  let payS;
+  if (!wantPay) payS = 5; else if (payMax === null) payS = 3; else if (payMax >= wantPay) payS = 5;
+  else { payS = 1; reasons.push(`💰 급여가 희망(${g(wantPay)}만원)보다 낮아 보여요`); }
+  const pay = emp + payS;
+  if (unknown >= 3) reasons.push("🔎 공고에 적힌 정보가 적어서 원문 확인이 필요해요");
+  return { score: Math.round(job + qual + region + pay), method: "rule", local: true, parts: { job, qual, region, pay },
+    qual_status: qualStatus, info: unknown >= 3 ? "부족" : "충분", reasons: reasons.slice(0, 3) };
+}
+
+let myProfile = null;   // 설정 > 내 정보 (앱 시작 때 한 번 읽고, 저장하면 바로 바꿈)
+async function loadMyProfile() {
+  const { doc, getDoc } = fb.fs;
+  try { const snap = await getDoc(doc(fb.db, "profile", "main")); myProfile = snap.exists() ? snap.data() : null; } catch { myProfile = null; }
+}
+// 서버 점수가 지금 내 정보로 계산된 게 아니면(fit.pk 다름) 앱에서 규칙 점수로 바로 다시 계산
+function applyLocalFit(list) {
+  if (!myProfile) return;
+  const key = profileKey(myProfile);
+  for (const r of list) {
+    if (r.filter_status === "excluded" || r.fit?.pk === key) continue;
+    r.fit = ruleScore(r, myProfile); r.fit_score = r.fit.score;
+  }
+}
+
 // 적합도: 80점 이상 초록, 60점 이상 파랑, 그 아래 회색. 점수가 없으면 표시 안 함
 function fitTone(n) { return n >= 80 ? "fit-hi" : n >= 60 ? "fit-mid" : "fit-lo"; }
 function fitChip(r) {
@@ -365,7 +495,7 @@ function fitBox(r) {
       <span class="chip ${QUAL_TONE[f.qual_status] ?? ""}">자격요건 ${esc(f.qual_status)}</span>${f.info === "부족" ? '<span class="chip warn">정보 부족</span>' : ""}</div>
     <ul class="reasons">${(f.reasons || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
     ${bar("직무", p.job ?? 0, 35)}${bar("자격·경력", p.qual ?? 0, 35)}${bar("근무지", p.region ?? 0, 20)}${bar("급여·고용", p.pay ?? 0, 10)}
-    <p class="muted small">${f.method === "ai" ? "🤖 AI 판단 포함" : "📏 공고 글자 기준 자동 계산"} · 원문을 꼭 확인해 주세요</p>
+    <p class="muted small">${f.method === "ai" ? "🤖 AI 판단 포함" : f.local ? "📏 바뀐 내 정보로 방금 다시 계산(AI 판단은 곧 다시 붙어요)" : "📏 공고 글자 기준 자동 계산"} · 원문을 꼭 확인해 주세요</p>
   </div>`;
 }
 
@@ -376,6 +506,7 @@ async function openDetailById(id) {
     try { const snap = await getDoc(doc(fb.db, "postings", id)); if (snap.exists()) r = { id: snap.id, ...snap.data() }; } catch {}
   }
   if (r?.merged_into) return openDetailById(r.merged_into);   // 다른 사이트의 같은 공고로 합쳐진 경우
+  if (r) applyLocalFit([r]);
   if (r) { if (!rows.find((x) => x.id === id)) rows.push(r); openDetail(id); } else toast("공고를 찾지 못했어요");
 }
 
@@ -513,7 +644,10 @@ async function saveProfile(e) {
   data.updated = serverTimestamp();
   try {
     await setDoc(doc(fb.db, "profile", "main"), data);
-    $("profile-status").textContent = "저장했어요 ✅ 다음 수집부터 적합도 계산에 반영돼요.";
+    myProfile = data;
+    applyLocalFit(rows);
+    if (rows.length && current !== "settings") render();
+    $("profile-status").textContent = "저장했어요 ✅ 적합도를 바로 다시 계산했어요. AI 판단은 다음 수집부터 차례로 다시 붙어요.";
     toast("💾 내 정보를 저장했어요");
   } catch (err) { $("profile-status").textContent = `저장 실패: ${err.code || err.message}`; }
 }
