@@ -84,7 +84,7 @@ def parse_list(html: str, today: date | None = None) -> list[dict]:
 class IncruitSource(Source):
     name = "incruit"
     label = "인크루트(경남)"
-    verified = False
+    verified = True  # 2026-12-12 실제 수집 240건 확인
 
     def __init__(self, max_pages: int = 4, pause: float = 2.0):
         self.max_pages = max_pages
