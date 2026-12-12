@@ -7,6 +7,7 @@ robots.txt 를 먼저 읽고, 허용된 경로만 요청한다. 로그인·차�
 """
 from __future__ import annotations
 
+import json
 import re
 import time
 from urllib import robotparser
@@ -122,11 +123,56 @@ def dry_run(source) -> list[str]:
     return out
 
 
+GIBA_PARAM_CANDIDATES = ["keyword", "searchKeyword", "kwd", "query", "q", "searchWord", "srchKeyword", "schKeyword", "keywords"]
+
+
+def probe_giba_search() -> list[str]:
+    """경남일자리포털 검색 조건 이름 찾기: 페이지 안 데이터 칸 이름과, 후보 이름으로 '전기' 검색해 본 결과."""
+    from .sources.giba import LIST_URL, extract_initial_data
+
+    out = ["## [검색 점검] 경남일자리포털"]
+    ok, why = allowed(LIST_URL)
+    out.append(f"- {why}")
+    if not ok:
+        return out
+
+    def get(params):
+        r = requests.get(LIST_URL, params=params, headers={"User-Agent": UA}, timeout=30)
+        data = extract_initial_data(r.text) if r.status_code == 200 else {}
+        return r, data
+
+    r, base = get({})
+    out.append(f"- 기본 페이지 HTTP {r.status_code}, 데이터 칸: {sorted(base.keys())[:30]}")
+    for k, v in base.items():
+        if k != "content":
+            out.append(f"  - {k} = {json.dumps(v, ensure_ascii=False)[:300]}")
+    # 페이지·스크립트 안에서 검색 조건으로 보이는 이름
+    names = sorted(set(re.findall(r'["\'?&]((?:search|srch|sch)?[kK]ey[wW]ord[A-Za-z]*|kwd|query)["\'=]', r.text)))
+    out.append(f"- 페이지 안 검색 이름 후보: {names[:20]}")
+    forms = re.findall(r'<input[^>]+name=["\']([^"\']+)', r.text)
+    out.append(f"- 입력칸 이름: {sorted(set(forms))[:30]}")
+    base_ids = {str((c.get('data') or {}).get('jobSeq')) for c in base.get("content") or []}
+    for name in GIBA_PARAM_CANDIDATES:
+        time.sleep(2)
+        try:
+            r2, d2 = get({name: "전기"})
+        except requests.RequestException as e:
+            out.append(f"- ?{name}=전기 → 요청 실패 {type(e).__name__}")
+            continue
+        content = d2.get("content") or []
+        titles = [str((c.get("data") or {}).get("title") or "") for c in content]
+        ids = {str((c.get('data') or {}).get('jobSeq')) for c in content}
+        hit = sum("전기" in t for t in titles)
+        extra = {k: d2.get(k) for k in ("totalElements", "totalCount", "total", "totalPages") if k in d2}
+        out.append(f"- ?{name}=전기 → HTTP {r2.status_code}, {len(content)}건, 제목에 '전기' {hit}건, "
+                   f"기본 목록과 {'같음' if ids == base_ids else '다름'} {extra} 예: {titles[:3]}")
+    return out
+
+
 def main() -> int:
     from .sources import GibaSource, Work24Source
     lines = ["# 크롤링 후보 사이트 점검", ""]
-    for label, url, marker in TARGETS[:1]:
-        lines += inspect(label, url, marker) + [""]
+    lines += probe_giba_search() + [""]
     time.sleep(3)
     lines += dry_run(GibaSource(max_pages=3)) + [""]
     time.sleep(3)
