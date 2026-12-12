@@ -87,6 +87,17 @@ class JsonStore:
         return {k: v for k, v in self._read("postings", {}).items()
                 if v.get("filter_status") in ("candidate", "needs_review")}
 
+    def find_by_company(self, company_norm):
+        return {k: v for k, v in self._read("postings", {}).items() if v.get("company_norm") == company_norm}
+
+    def get_marks(self):
+        return self._read("marks", {})
+
+    def put_marks(self, uid, items):
+        all_ = self._read("marks", {})
+        all_.setdefault(uid, {}).update(items)
+        self._write("marks", all_)
+
     def acquire_lock(self, owner, ttl_minutes=15):
         lock = self._read("lock", {})
         now = datetime.now(timezone.utc)

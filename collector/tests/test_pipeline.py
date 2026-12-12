@@ -284,3 +284,70 @@ def test_commute_jinju_only():
     sa = rule_score(_doc(matched_region="사천"), p)
     assert sa["parts"]["region"] < 20 and any("통근" in r for r in sa["reasons"])
     assert rule_score(_doc(matched_region="사천"), dict(PROFILE, commute="core"))["parts"]["region"] == 20
+
+
+# ── 다른 사이트의 같은 공고 묶기·원출처 (2026-12-12) ──
+def test_loose_match_merges_prefixed_title_and_missing_deadline(tmp_path):
+    store = JsonStore(str(tmp_path))
+    other = dict(ROW, id="x7", title="[진주] (주)한빛전기 전기감리원 채용", deadline=None, url="https://www.incruit.com/x7")
+    log = run_all(store, [Fake("s1", [ROW]), Fake("s2", [other])], force=True)
+    assert len(store.all_postings()) == 1
+    assert log["sources"][1]["merged"] == 1
+
+
+def test_loose_match_keeps_new_vs_career_apart(tmp_path):
+    store = JsonStore(str(tmp_path))
+    a = dict(ROW, title="전기기사 신입 채용")
+    b = dict(ROW, id="b1", title="전기기사 경력 채용")
+    run_all(store, [Fake("s1", [a]), Fake("s2", [b])], force=True)
+    assert len(store.all_postings()) == 2
+
+
+def test_different_deadline_not_merged(tmp_path):
+    store = JsonStore(str(tmp_path))
+    b = dict(ROW, id="b1", deadline="2027-01-31")
+    run_all(store, [Fake("s1", [ROW]), Fake("s2", [b])], force=True)
+    assert len(store.all_postings()) == 2
+
+
+def test_primary_prefers_company_homepage_then_official():
+    from jobalert.dedup import choose_primary
+    srcs = [{"source": "incruit", "url": "https://job.incruit.com/1", "posted": "2026-12-01"},
+            {"source": "work24", "url": "https://www.work24.go.kr/2", "posted": "2026-12-03"},
+            {"source": "alio", "url": "https://job.alio.go.kr/3", "posted": "2026-12-05"}]
+    ref, why = choose_primary(srcs)
+    assert ref["source"] == "alio" and "원출처" in why
+    ref, why = choose_primary(srcs + [{"source": "work24", "url": "https://recruit.hanbit.co.kr/9"}])
+    assert ref["url"].startswith("https://recruit.hanbit") and "회사 홈페이지" in why
+
+
+def test_primary_falls_back_to_earliest_posted():
+    from jobalert.dedup import choose_primary
+    srcs = [{"source": "incruit", "url": "https://job.incruit.com/1", "posted": "2026-12-03", "first_seen": "a"},
+            {"source": "work24", "url": "https://www.work24.go.kr/2", "posted": "2026-12-01", "first_seen": "b"}]
+    ref, why = choose_primary(srcs)
+    assert ref["source"] == "work24" and why == "가장 먼저 올라온 곳"
+
+
+def test_tidy_merges_old_duplicates_and_moves_marks(tmp_path):
+    from jobalert.pipeline import tidy_duplicates
+    store = JsonStore(str(tmp_path))
+    store.put_postings({
+        "A": {"title": "전기감리원 모집", "company": "(주)한빛전기", "deadline": "2026-12-20", "filter_status": "candidate",
+              "first_seen": "2026-12-01", "sources": [{"source": "s1", "source_id": "1", "url": "https://job.incruit.com/1"}]},
+        "B": {"title": "[진주] 전기감리원 채용", "company": "한빛전기", "deadline": None, "filter_status": "candidate",
+              "first_seen": "2026-12-02", "sources": [{"source": "s2", "source_id": "9", "url": "https://www.work24.go.kr/9"}]},
+        "C": {"title": "전기공무 사원 모집", "company": "한빛전기", "filter_status": "candidate", "first_seen": "2026-12-03",
+              "sources": [{"source": "s2", "source_id": "10"}]},
+    })
+    store.save_index("s2", {"9": ["B", "h"], "10": ["C", "h"]})
+    store.put_marks("u1", {"B": {"s": "like"}})
+    info = tidy_duplicates(store)
+    docs = store.all_postings()
+    assert info["merged"] == 1
+    assert docs["B"]["filter_status"] == "merged" and docs["B"]["merged_into"] == "A"
+    assert {s["source"] for s in docs["A"]["sources"]} == {"s1", "s2"}
+    assert docs["C"]["filter_status"] == "candidate"
+    assert store.load_index("s2")["9"][0] == "A"
+    assert store.get_marks()["u1"]["A"]["s"] == "like"
+    assert tidy_duplicates(store) is None   # 한 번만
