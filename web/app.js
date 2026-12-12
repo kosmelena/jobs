@@ -134,7 +134,10 @@ function bindModals() {
   $("guide-never").addEventListener("click", () => { localStorage.setItem("guideHidden", "1"); closeModal("guide"); showCheer(); });
   $("guide-open").addEventListener("click", () => openModal("guide"));
   $("cheer").addEventListener("click", () => closeModal("cheer"));   // 아무 데나 누르면 닫힘
-  document.querySelectorAll(".modal:not(#cheer)").forEach((m) => m.addEventListener("click", (e) => { if (e.target === m) m.querySelector(".sheet button")?.click(); }));
+  $("del-yes").addEventListener("click", () => confirmDelete(true));
+  $("del-no").addEventListener("click", () => confirmDelete(false));
+  document.querySelectorAll(".modal:not(#cheer):not(#del)").forEach((m) => m.addEventListener("click", (e) => { if (e.target === m) m.querySelector(".sheet button")?.click(); }));
+  $("del").addEventListener("click", (e) => { if (e.target === $("del")) confirmDelete(false); });   // 바깥 누르면 취소
 }
 
 // ── 찜·관심없음 ──
@@ -151,7 +154,7 @@ async function setMark(id, s) {
   if (s) marks[id] = { s, at: new Date().toISOString() }; else delete marks[id];
   try {
     await setDoc(doc(fb.db, "marks", user.uid), { items: { [id]: s ? { s, at: serverTimestamp() } : deleteField() } }, { merge: true });
-    toast(s === "like" ? "❤️ 보관함에 담았어요" : s === "skip" ? "🙅 관심없음으로 넘겼어요" : "↩️ 새 공고로 되돌렸어요");
+    toast(s === "del" ? "🗑️ 삭제했어요" : s === "like" ? "❤️ 보관함에 담았어요" : s === "skip" ? "🙅 관심없음으로 넘겼어요" : "↩️ 새 공고로 되돌렸어요");
   } catch (err) { toast(`저장 실패: ${err.code || err.message}`); }
 }
 function toast(msg) {
@@ -268,14 +271,17 @@ function render() {
     const kws = (r.matched_keywords || []).slice(0, 2).map((k) => `<span class="chip ok">⚡ ${esc(k)}</span>`).join("");
     const pill = d === null ? '<span class="pill gray">상시</span>' : d < 0 ? '<span class="pill red">마감</span>' : `<span class="pill ${d <= 3 ? "sun" : "mint"}">${d === 0 ? "D-DAY" : `D-${d}`}</span>`;
     const av = PUBLIC_SOURCES.has(r.sources?.[0]?.source) ? "🏛️" : "🏢";
-    return `<li class="item" data-id="${esc(r.id)}">
+    return `<li class="swipe"><div class="del-bg" aria-hidden="true">🗑️ 삭제</div><div class="item" data-id="${esc(r.id)}">
       <div class="row"><span class="avatar">${av}</span><div class="body"><div class="co">${esc(r.company || "기관명 미기재")} · ${esc((r.sources || []).map((s) => SOURCE_LABEL[s.source] || s.source).join(", "))}${siteUpdated(r) ? ` <span class="when">${esc(siteUpdated(r))}</span>` : ""}</div>
       <div class="ti">${esc(r.title)}</div></div>${pill}</div>
       <button class="heart ${markOf(r.id) === "like" ? "on" : ""}" data-heart="${esc(r.id)}" aria-label="찜">${HEART_SVG}</button>
       <div class="meta">${fitChip(r)}<span class="chip ${r.region_status === "unknown" ? "warn" : "region"}">📍 ${reg}</span>${kws}${r.is_unified_recruit ? '<span class="chip warn">📎 통합공채·첨부 확인</span>' : ""}</div>
-    </li>`;
+    </div></li>`;
   }).join("");
-  document.querySelectorAll(".item").forEach((li) => li.addEventListener("click", () => openDetail(li.dataset.id)));
+  document.querySelectorAll(".item").forEach((li) => {
+    li.addEventListener("click", (e) => { if (li.dataset.swiped) { e.stopPropagation(); delete li.dataset.swiped; return; } openDetail(li.dataset.id); });
+    bindSwipe(li);
+  });
   document.querySelectorAll("[data-heart]").forEach((b) => b.addEventListener("click", async (e) => {
     e.stopPropagation();
     const id = b.dataset.heart; const on = markOf(id) === "like";
@@ -292,6 +298,53 @@ function render() {
     if (leaves) rows = rows.filter((r) => r.id !== id);
     render();
   }));
+}
+
+// ── 왼쪽으로 밀어서 삭제 (확인 팝업 뒤에만 삭제) ──
+// 삭제 = 내 표시(marks)에 "del"로 기록 → 새 공고·보관함·관심없음 어디에도 다시 안 보임(다음 수집에서도)
+const SWIPE_OPEN = 80;
+function bindSwipe(el) {
+  let x0 = null, y0 = 0, dx = 0, horiz = null;
+  const bg = el.parentElement.querySelector(".del-bg");
+  const reset = () => { el.style.transition = "transform .2s"; el.style.transform = ""; bg.style.opacity = 0; };
+  el.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse" && e.button !== 0) return; x0 = e.clientX; y0 = e.clientY; dx = 0; horiz = null; el.style.transition = ""; });
+  el.addEventListener("pointermove", (e) => {
+    if (x0 === null) return;
+    const mx = e.clientX - x0, my = e.clientY - y0;
+    if (horiz === null && (Math.abs(mx) > 8 || Math.abs(my) > 8)) horiz = Math.abs(mx) > Math.abs(my) && mx < 0;
+    if (!horiz) return;
+    dx = Math.min(0, mx);
+    el.style.transform = `translateX(${dx}px)`;
+    bg.style.opacity = Math.min(1, -dx / SWIPE_OPEN);
+  });
+  const end = () => {
+    if (x0 === null) return; x0 = null;
+    if (!horiz) return;
+    el.dataset.swiped = "1"; setTimeout(() => delete el.dataset.swiped, 400);   // 밀고 손 뗄 때 상세화면이 열리지 않게
+    if (dx <= -SWIPE_OPEN) { el.style.transition = "transform .2s"; el.style.transform = "translateX(-96px)"; askDelete(el.dataset.id, el, reset); }
+    else reset();
+  };
+  el.addEventListener("pointerup", end);
+  el.addEventListener("pointercancel", () => { x0 = null; reset(); });
+}
+let pendingDelete = null;
+function askDelete(id, el, reset) {
+  pendingDelete = { id, el, reset };
+  const r = rows.find((x) => x.id === id);
+  $("del-title").textContent = r ? r.title : "";
+  openModal("del");
+}
+async function confirmDelete(yes) {
+  const p = pendingDelete; pendingDelete = null; closeModal("del");
+  if (!p) return;
+  if (!yes) { p.reset(); return; }
+  p.el.style.transition = "transform .3s ease-in, opacity .3s ease-in";
+  p.el.style.transform = "translateX(-110%)"; p.el.style.opacity = 0;
+  const save = setMark(p.id, "del");
+  await new Promise((ok) => setTimeout(ok, 300));
+  await save;
+  rows = rows.filter((r) => r.id !== p.id);
+  render();
 }
 
 // 적합도: 80점 이상 초록, 60점 이상 파랑, 그 아래 회색. 점수가 없으면 표시 안 함
