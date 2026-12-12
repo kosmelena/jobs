@@ -78,6 +78,7 @@ async function boot() {
   $("sort").addEventListener("change", render);
   $("region").addEventListener("change", render);
   $("push-enable").addEventListener("click", enablePush);
+  $("profile-form").addEventListener("submit", saveProfile);
 }
 
 function selectTab(tab) {
@@ -337,8 +338,50 @@ window.addEventListener("popstate", closeDetail);
   });
 })();
 
+// ── 내 정보(적합도 계산용) : profile/main 문서 하나. 로그인한 허용 사용자만 읽고 쓴다 ──
+const splitList = (v) => String(v || "").split(/[,，、]/).map((x) => x.trim()).filter(Boolean);
+async function loadProfile() {
+  const { doc, getDoc } = fb.fs; const f = $("profile-form");
+  try {
+    const snap = await getDoc(doc(fb.db, "profile", "main"));
+    const p = snap.exists() ? snap.data() : {};
+    f.querySelectorAll(".checks").forEach((box) => {
+      const have = new Set(p[box.dataset.name] || []);
+      box.querySelectorAll("input").forEach((i) => { i.checked = have.has(i.value); have.delete(i.value); });
+      const etc = f.elements[`${box.dataset.name}_etc`]; if (etc) etc.value = [...have].join(", ");
+    });
+    f.elements.career_years.value = p.career_years ?? "";
+    f.elements.education.value = p.education || "";
+    f.elements.salary_min.value = p.salary_min ?? "";
+    f.elements.commute.value = p.commute || "adjacent";
+    $("profile-status").textContent = p.updated ? "저장된 정보를 불러왔어요 ✅" : "아직 저장된 정보가 없어요.";
+  } catch (err) { $("profile-status").textContent = `불러오기 실패: ${err.code || err.message}`; }
+}
+async function saveProfile(e) {
+  e.preventDefault();
+  const { doc, setDoc, serverTimestamp } = fb.fs; const f = $("profile-form");
+  const data = {};
+  f.querySelectorAll(".checks").forEach((box) => {
+    const picked = [...box.querySelectorAll("input:checked")].map((i) => i.value);
+    const etc = f.elements[`${box.dataset.name}_etc`];
+    data[box.dataset.name] = [...new Set([...picked, ...splitList(etc?.value)])];
+  });
+  const num = (v) => (v === "" || v == null || isNaN(Number(v)) ? null : Number(v));
+  data.career_years = num(f.elements.career_years.value);
+  data.education = f.elements.education.value || null;
+  data.salary_min = num(f.elements.salary_min.value);
+  data.commute = f.elements.commute.value;
+  data.updated = serverTimestamp();
+  try {
+    await setDoc(doc(fb.db, "profile", "main"), data);
+    $("profile-status").textContent = "저장했어요 ✅ 다음 수집부터 적합도 계산에 반영돼요.";
+    toast("💾 내 정보를 저장했어요");
+  } catch (err) { $("profile-status").textContent = `저장 실패: ${err.code || err.message}`; }
+}
+
 async function loadSettings() {
   updatePushStatus();
+  loadProfile();
   const { collection, getDocs } = fb.fs;
   try {
     const snap = await getDocs(collection(fb.db, "source_state"));

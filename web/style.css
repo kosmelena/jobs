@@ -148,3 +148,13 @@ body.detail-open main { padding-bottom:calc(env(safe-area-inset-bottom) + 100px)
 .mark-bar .mark.skip { background:#4e5968; }
 .mark-bar .mark.skip.on { background:var(--primary); }
 @media (min-width:600px) { .mark-bar { max-width:430px; margin:0 auto; } }
+
+/* 내 정보 입력 */
+.profile fieldset { border:0; padding:0; margin:14px 0; }
+.profile legend { font-size:14px; color:var(--sub); font-weight:600; margin-bottom:8px; padding:0; }
+.checks { display:flex; flex-wrap:wrap; gap:8px; }
+.checks label { display:inline-flex; align-items:center; gap:6px; margin:0; padding:9px 13px; border:1.5px solid var(--line); border-radius:999px; background:#f9fafb; font-size:14px; color:var(--ink); font-weight:500; cursor:pointer; }
+.checks input { position:absolute; opacity:0; width:1px; height:1px; margin:0; }
+.checks label:has(input:checked) { border-color:var(--primary); background:#eaf1ff; color:var(--primary); font-weight:700; }
+.checks label:has(input:checked)::before { content:"✓"; }
+.profile .checks + input { margin-top:10px; }
