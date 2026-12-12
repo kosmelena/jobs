@@ -12,7 +12,6 @@ const TAB_NOTICE = {
   liked: "❤️ 하트를 누른 공고를 모아 뒀어요. 하트를 다시 누르면 빠져요.",
   skipped: "🙅 관심없음으로 넘긴 공고예요. '되돌리기'를 누르면 새 공고로 돌아가요.",
 };
-const CHEERS = ["좋은 소식이 곧 올 거예요 🍀", "봉원이의 빛나는 커리어를 응원해요 ✨", "차근차근, 반드시 붙을 거예요 🔌", "오늘의 공고, 꼼꼼히 챙겨볼게요 📋", "합격 소식 기다릴게요 🎉"];
 const SUM_TITLE = { candidate: "봉원이님이 아직 안 본 새 공고", liked: "봉원이님의 찜 보관함", skipped: "관심없음으로 넘긴 공고" };
 const SEC_TITLE = { candidate: "✨ 새로 들어온 공고", liked: "❤️ 찜한 공고", skipped: "🙅 관심없는 공고" };
 // 목록 하트: 비어 있는 빨간 테두리 하트, 누르면 빨갛게 채워짐(.on)
@@ -189,10 +188,11 @@ async function loadList(tab) {
   }
 }
 
+// 마감까지 남은 날(한국 날짜 기준): 오늘 마감 0, 이미 지남 음수
 function daysLeft(deadline) {
   if (!deadline) return null;
-  const end = new Date(deadline + "T23:59:59+09:00");
-  return Math.ceil((end - Date.now()) / 86400000);
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
+  return Math.round((Date.parse(deadline.slice(0, 10)) - Date.parse(today)) / 86400000);
 }
 
 function render() {
@@ -215,8 +215,6 @@ function render() {
     : current === "liked"
       ? (soon ? `<span class="soon">⏰ 마감 3일 안 남은 찜 ${soon}건, 서둘러요!</span>` : '<span class="up">차근차근 지원해 봐요 💪</span>')
       : '<span class="muted">혹시 마음이 바뀌면 되돌릴 수 있어요 👀</span>';
-  show("banner", current === "candidate");
-  $("hero-cheer").textContent = CHEERS[new Date().getDate() % CHEERS.length];
   $("sec-title").textContent = SEC_TITLE[current] || "공고";
   $("empty").innerHTML = { candidate: "새 공고를 다 확인했어요 🌱<br><span class=\"small\">10분마다 새로 찾아보고 있어요!</span>", liked: "아직 찜한 공고가 없어요 🤍<br><span class=\"small\">마음에 드는 공고에 하트를 눌러 보세요</span>", skipped: "관심없음으로 넘긴 공고가 없어요 🙂" }[current] || "";
   $("list").innerHTML = list.map((r) => {
@@ -224,7 +222,7 @@ function render() {
     const _dl = r.deadline ? `<span class="chip ${d !== null && d <= 2 ? "hot" : ""}">⏰ ${esc(r.deadline.slice(5).replace("-", "/"))} 마감${d !== null && d >= 0 ? ` · D-${d}` : d < 0 ? " · 마감됨" : ""}</span>` : '<span class="chip">⏰ 마감일 미기재</span>';
     const reg = r.matched_region ? esc(r.matched_region) : REGION_LABEL[r.region_status] || "근무지 확인 필요";
     const kws = (r.matched_keywords || []).slice(0, 2).map((k) => `<span class="chip ok">⚡ ${esc(k)}</span>`).join("");
-    const pill = d === null ? '<span class="pill gray">상시</span>' : d < 0 ? '<span class="pill gray">마감</span>' : `<span class="pill ${d <= 3 ? "sun" : "mint"}">D-${d}</span>`;
+    const pill = d === null ? '<span class="pill gray">상시</span>' : d < 0 ? '<span class="pill red">마감</span>' : `<span class="pill ${d <= 3 ? "sun" : "mint"}">${d === 0 ? "D-DAY" : `D-${d}`}</span>`;
     const av = PUBLIC_SOURCES.has(r.sources?.[0]?.source) ? "🏛️" : "🏢";
     return `<li class="item" data-id="${esc(r.id)}">
       <div class="row"><span class="avatar">${av}</span><div class="body"><div class="co">${esc(r.company || "기관명 미기재")} · ${esc((r.sources || []).map((s) => SOURCE_LABEL[s.source] || s.source).join(", "))}${siteUpdated(r) ? ` <span class="when">${esc(siteUpdated(r))}</span>` : ""}</div>
