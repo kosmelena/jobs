@@ -228,12 +228,16 @@ def rule_score(doc: dict, profile: dict | None) -> dict:
     # 3) 근무지 20
     rs = doc.get("region_status")
     place = doc.get("matched_region") or ""
-    if rs == "core":
+    commute = profile.get("commute", "adjacent")   # jinju(진주만) / core(진주·사천) / adjacent(인접 지역까지)
+    if rs == "core" and (commute != "jinju" or place == "진주"):
         region = 20
+    elif rs == "core":                                   # 진주만 원하는데 사천
+        region = 6
+        reasons.append(f"📍 {place}는 통근 범위(진주) 밖이에요")
     elif rs == "adjacent":
-        region = 15 if profile.get("commute", "adjacent") == "adjacent" else 4
+        region = 15 if commute == "adjacent" else 4
         if region == 4:
-            reasons.append(f"📍 {place}는 통근 범위(진주·사천) 밖이에요")
+            reasons.append(f"📍 {place}는 통근 범위({'진주' if commute == 'jinju' else '진주·사천'}) 밖이에요")
     elif rs == "out":
         region = 0
     else:
