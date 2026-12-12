@@ -9,11 +9,25 @@ const show = (id, on = true) => { $(id).hidden = !on; };
 
 // 앱을 열 때마다 띄우는 응원 한마디 (w = 나올 확률 비중, '사랑해'가 제일 자주)
 const CHEERS = [
-  { e: "❤️", t: "사랑해", w: 4 },
-  { e: "🐢", t: "천천히 해보자", w: 1 },
-  { e: "📣", t: "언제나 응원할게", w: 1 },
-  { e: "☕", t: "급할 필요 없는 거 알지?", w: 1 },
-  { e: "🍚", t: "안되면 내가 먹여 살린다\n<small>From 허가장</small>", w: 1 },
+  { e: "❤️", t: "자기야 사랑해", w: 6 },
+  { e: "🐢", t: "천천히 해보자" },
+  { e: "📣", t: "언제나 응원할게" },
+  { e: "☕", t: "급할 필요 없는 거 알지?" },
+  { e: "🍚", t: "안되면 내가 먹여 살린다\n<small>From 허가장</small>" },
+  { e: "🌌", t: "우주가 팽창하는 만큼\n오늘도 더 사랑해." },
+  { e: "🪐", t: "이 광활한 우주에\n봉원이 자리 하나 없겠어?" },
+  { e: "💑", t: "새로운 채용공고는 없어도\n여자친구는 있다." },
+  { e: "💘", t: "취뽀보다 중요한 것:\n허인경과의 연애" },
+  { e: "🤝", t: "걱정은 나랑 반씩 나눠 갖자." },
+  { e: "🫂", t: "어떤 선택을 하든\n난 자기 편인 거 알지?" },
+  { e: "🚶", t: "조급해하지 말고,\n우리 천천히 가자." },
+  { e: "🌷", t: "자기가 행복하게 일할 수 있는\n곳을 찾았으면 좋겠어." },
+  { e: "🍀", t: "마음에 드는 곳이 나올 때까지\n천천히!" },
+  { e: "🌿", t: "서두르지 않아도 돼." },
+  { e: "🌙", t: "오늘 꼭 찾지 않아도 괜찮아." },
+  { e: "⏳", t: "오래 걸려도 괜찮아." },
+  { e: "🐚", t: "New! 허인경 우렁각시\n상시채용(1명)" },
+  { e: "⚡", t: "전기의 축복이 김봉원에게 내리소서,\n신의 직장이 나타날지니..." },
 ];
 const SUM_TITLE = { candidate: "봉원이님이 아직 안 본 새 공고", liked: "봉원이님의 찜 보관함", skipped: "관심없음으로 넘긴 공고" };
 const SEC_TITLE = { candidate: "✨ 새로 들어온 공고", liked: "❤️ 찜한 공고", skipped: "🙅 관심없는 공고" };
@@ -99,15 +113,15 @@ let welcomed = false;
 function openModal(id) { show(id, true); document.body.classList.add("modal-open"); }
 function closeModal(id) { show(id, false); if (document.querySelectorAll(".modal:not([hidden])").length === 0) document.body.classList.remove("modal-open"); }
 function pickCheer() {
-  const total = CHEERS.reduce((a, c) => a + c.w, 0);
+  const total = CHEERS.reduce((a, c) => a + (c.w || 1), 0);
   let r = Math.random() * total;
-  for (const c of CHEERS) { if ((r -= c.w) < 0) return c; }
+  for (const c of CHEERS) { if ((r -= (c.w || 1)) < 0) return c; }
   return CHEERS[0];
 }
 function showCheer() {
   const c = pickCheer();
   $("cheer-emoji").textContent = c.e;
-  $("cheer-text").innerHTML = esc(c.t).replace("\n", "<br>").replace("&lt;small&gt;", "<small>").replace("&lt;/small&gt;", "</small>");
+  $("cheer-text").innerHTML = esc(c.t).replaceAll("\n", "<br>").replace("&lt;small&gt;", "<small>").replace("&lt;/small&gt;", "</small>");
   openModal("cheer");
 }
 function showWelcome() {
