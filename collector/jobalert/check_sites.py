@@ -21,6 +21,7 @@ UA = "jinju-job-alert-check/0.1 (personal, non-commercial; low frequency)"
 TARGETS = [
     ("경남일자리포털 일반채용", "https://job.giba.or.kr/ri/rcrtNoti/gnRcrt", "rec_idx="),
     ("경남일자리포털 공공채용", "https://job.giba.or.kr/ri/publicRcrtNoti", "/ri/publicRcrtNoti/"),
+    ("인크루트 경남 지역 채용", "https://job.incruit.com/jobdb_list/searchjob.asp?ct=3&ty=2&cd=25", "jobpost.asp?job="),
     ("고용24 채용정보 검색", "https://www.work24.go.kr/wk/a/b/1200/retriveDtlEmpSrchList.do", "empDetailAuthView.do"),
 ]
 
@@ -302,7 +303,7 @@ def main() -> int:
     lines += dry_run(GibaSource(max_pages=3)) + [""]
     time.sleep(3)
     lines += dry_run(Work24Source(keywords=["전기설계", "전기 진주", "전기기사"])) + [""]
-    lines += probe_incruit_rss() + [""]
+    lines += inspect(*TARGETS[2]) + [""]
     lines += probe_mailbox() + [""]
     report = "\n".join(lines)
     print(report)
