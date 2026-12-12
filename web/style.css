@@ -173,3 +173,5 @@ body.detail-open main { padding-bottom:calc(env(safe-area-inset-bottom) + 100px)
 .fbar i { height:7px; background:#e8edf5; border-radius:99px; overflow:hidden; }
 .fbar em { display:block; height:100%; background:linear-gradient(90deg,#2f6bff,#5ab8ff); border-radius:99px; }
 .fbar span:last-child { text-align:right; }
+.profile .subhead { font-size:13px; color:var(--sub); margin:12px 0 6px; font-weight:600; }
+.profile .subhead:first-of-type { margin-top:2px; }

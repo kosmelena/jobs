@@ -368,10 +368,11 @@ async function loadProfile() {
   try {
     const snap = await getDoc(doc(fb.db, "profile", "main"));
     const p = snap.exists() ? snap.data() : {};
-    f.querySelectorAll(".checks").forEach((box) => {
-      const have = new Set(p[box.dataset.name] || []);
-      box.querySelectorAll("input").forEach((i) => { i.checked = have.has(i.value); have.delete(i.value); });
-      const etc = f.elements[`${box.dataset.name}_etc`]; if (etc) etc.value = [...have].join(", ");
+    const names = [...new Set([...f.querySelectorAll(".checks")].map((b) => b.dataset.name))];
+    names.forEach((name) => {
+      const have = new Set(p[name] || []);
+      f.querySelectorAll(`.checks[data-name="${name}"] input`).forEach((i) => { i.checked = have.has(i.value); have.delete(i.value); });
+      const etc = f.elements[`${name}_etc`]; if (etc) etc.value = [...have].join(", ");
     });
     f.elements.career_years.value = p.career_years ?? "";
     f.elements.education.value = p.education || "";
@@ -384,10 +385,11 @@ async function saveProfile(e) {
   e.preventDefault();
   const { doc, setDoc, serverTimestamp } = fb.fs; const f = $("profile-form");
   const data = {};
-  f.querySelectorAll(".checks").forEach((box) => {
-    const picked = [...box.querySelectorAll("input:checked")].map((i) => i.value);
-    const etc = f.elements[`${box.dataset.name}_etc`];
-    data[box.dataset.name] = [...new Set([...picked, ...splitList(etc?.value)])];
+  const names = [...new Set([...f.querySelectorAll(".checks")].map((b) => b.dataset.name))];
+  names.forEach((name) => {
+    const picked = [...f.querySelectorAll(`.checks[data-name="${name}"] input:checked`)].map((i) => i.value);
+    const etc = f.elements[`${name}_etc`];
+    data[name] = [...new Set([...picked, ...splitList(etc?.value)])];
   });
   const num = (v) => (v === "" || v == null || isNaN(Number(v)) ? null : Number(v));
   data.career_years = num(f.elements.career_years.value);
