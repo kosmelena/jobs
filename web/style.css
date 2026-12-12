@@ -175,3 +175,4 @@ body.detail-open main { padding-bottom:calc(env(safe-area-inset-bottom) + 100px)
 .fbar span:last-child { text-align:right; }
 .profile .subhead { font-size:13px; color:var(--sub); margin:12px 0 6px; font-weight:600; }
 .profile .subhead:first-of-type { margin-top:2px; }
+.pill.red { background:#f04452; color:#fff; }
