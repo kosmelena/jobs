@@ -118,7 +118,7 @@ def rescore_if_profile_changed(store: Store, profile: dict | None, new_ids: list
 
 
 def process_source(store: Store, source: Source, force: bool = False, profile: dict | None = None,
-                   scored_ids: list[str] | None = None) -> dict:
+                   scored_ids: list[str] | None = None, created_ids: list[str] | None = None) -> dict:
     stats = {"source": source.name, "status": "skipped", "message": "", "fetched": 0,
              "new": 0, "updated": 0, "unchanged": 0, "merged": 0,
              "candidate": 0, "needs_review": 0, "excluded": 0}
@@ -165,6 +165,8 @@ def process_source(store: Store, source: Source, force: bool = False, profile: d
             scored_ids.append(doc_id)
         if existing is None:
             stats["new"] += 1
+            if created_ids is not None:
+                created_ids.append(doc_id)
         elif not known:
             stats["merged"] += 1     # 다른 출처에서 이미 본 공고 → 하나로 묶음(새 알림 없음)
         else:
@@ -189,8 +191,8 @@ def _merge(existing: dict | None, p: Posting, h: str, seen_at: str) -> dict:
             "sources": [dict(ref, first_seen=seen_at)],
             "first_seen": seen_at, "last_seen": seen_at, "content_hash": h,
             "changes": [],
-            # 1단계: 운영 알림은 보내지 않는다. 2차 판정 후 'pending' → 'queued' 로 바뀐다.
-            "notify_state": "not_sent",
+            # 1차 통과한 새 공고만 알림 대기. 점수(규칙·AI)를 붙인 뒤 notify.send_live 가 보낸다.
+            "notify_state": "pending" if p.filter_status == "candidate" else "not_sent",
         })
         return doc
 
@@ -233,6 +235,7 @@ def run_all(store: Store, sources: list[Source], force: bool = False) -> dict:
         started = now_iso()
         per_source = []
         scored_ids: list[str] = []
+        created_ids: list[str] = []
         try:
             profile = store.get_profile()
         except Exception as e:  # 내 정보를 못 읽어도 수집은 계속
@@ -241,7 +244,7 @@ def run_all(store: Store, sources: list[Source], force: bool = False) -> dict:
         for s in sources:
             try:
                 t0 = datetime.now(KST)
-                st = process_source(store, s, force, profile, scored_ids)
+                st = process_source(store, s, force, profile, scored_ids, created_ids)
                 per_source.append(st)
                 print(f"[{s.name}] {st.get('status')} 받음 {st.get('fetched', 0)} · 새 {st.get('new', 0)} · "
                       f"변경 {st.get('updated', 0)} · 묶음 {st.get('merged', 0)} · "
@@ -262,7 +265,18 @@ def run_all(store: Store, sources: list[Source], force: bool = False) -> dict:
         except Exception as e:
             ai = {"status": "error", "message": mask(f"{type(e).__name__}: {e}")[:200]}
             print(f"[ai] 실패: {ai['message']}", flush=True)
-        log = {"started": started, "finished": now_iso(), "sources": per_source, "rescored": rescored, "ai": ai}
+        notified = {"status": "nothing"}
+        if created_ids:
+            try:
+                from .notify import send_live
+                notified = send_live(store, store.get_postings(created_ids))
+                print(f"[notify] 새 공고 알림 {notified.get('sent', 0)}건 · 생략 {notified.get('held', 0)}건 · "
+                      f"{notified['status']}", flush=True)
+            except Exception as e:
+                notified = {"status": "error", "message": mask(f"{type(e).__name__}: {e}")[:200]}
+                print(f"[notify] 실패: {notified['message']}", flush=True)
+        log = {"started": started, "finished": now_iso(), "sources": per_source, "rescored": rescored, "ai": ai,
+               "notify": notified}
         store.add_run_log(log)
         return log
     finally:

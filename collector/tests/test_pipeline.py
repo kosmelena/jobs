@@ -67,12 +67,12 @@ def test_failing_source_does_not_stop_others_and_key_masked(tmp_path):
     assert len(store.all_postings()) == 1
 
 
-def test_new_postings_not_notified_in_stage1(tmp_path):
+def test_new_posting_without_device_is_not_sent(tmp_path):
     store = JsonStore(str(tmp_path))
     run_all(store, [Fake("s1", [ROW])], force=True)
     doc = next(iter(store.all_postings().values()))
-    assert doc["notify_state"] == "not_sent"
-    assert doc["job_class"] == "pending"
+    assert doc["notify_state"] == "no_device"      # 등록된 기기가 없으면 보내지 않음
+    assert doc["job_class"] == "pending"            # 제미나이 키가 없으면 AI 판정 없음
 
 
 def test_posting_summary_for_notification():
@@ -228,3 +228,42 @@ def test_ai_bad_answer_is_skipped(tmp_path):
     r, _ = _reviewer(['{"job_class":"좋음"}', GOOD])
     st = ai_pass(store, store.get_profile(), [], reviewer=r)
     assert st["reviewed"] == 1 and st["status"] == "partial"
+
+
+# ── 새 공고 알림 ──
+from jobalert.notify import send_live
+
+
+def _store_with_device(tmp_path):
+    import json, os
+    store = JsonStore(str(tmp_path))
+    with open(os.path.join(tmp_path, "devices.json"), "w") as f:
+        json.dump([{"token": "T1"}], f)
+    return store
+
+
+def test_new_candidate_gets_pending_then_sent(tmp_path, monkeypatch):
+    store = _store_with_device(tmp_path)
+    sent = []
+    monkeypatch.setattr("jobalert.notify._fcm_sender", lambda: (lambda t, d: sent.append((t, d))))
+    log = run_all(store, [Fake("s1", [ROW])], force=True)
+    assert log["notify"]["sent"] == 1 and sent[0][1]["title"] == "⚡ New"
+    assert next(iter(store.all_postings().values()))["notify_state"] == "sent"
+    # 같은 공고를 다시 수집해도 또 보내지 않음
+    assert run_all(store, [Fake("s1", [ROW])], force=True)["notify"]["status"] == "nothing" and len(sent) == 1
+
+
+def test_notify_caps_and_skips_ai_excluded(tmp_path):
+    store = _store_with_device(tmp_path)
+    docs = {f"d{i}": {"title": f"전기 {i}", "notify_state": "pending", "fit_score": i} for i in range(8)}
+    docs["x"] = {"title": "영업", "notify_state": "pending", "job_class": "excluded", "fit_score": 99}
+    sent = []
+    st = send_live(store, docs, sender=lambda t, d: sent.append(d["posting_id"]))
+    assert st["sent"] == 5 and st["held"] == 3 and sent == ["d7", "d6", "d5", "d4", "d3"]
+    assert docs["x"]["notify_state"] == "skipped_ai_excluded"
+
+
+def test_notify_off(tmp_path, monkeypatch):
+    monkeypatch.setenv("NOTIFY_MODE", "off")
+    st = send_live(_store_with_device(tmp_path), {"a": {"notify_state": "pending"}}, sender=lambda t, d: None)
+    assert st["status"] == "off"

@@ -444,7 +444,7 @@ async function enablePush() {
     if (!token) { el.textContent = "푸시 토큰을 받지 못했어요(확인 필요)."; return; }
     const { doc, setDoc, serverTimestamp } = fb.fs;
     await setDoc(doc(fb.db, "devices", user.uid), { token, ua: navigator.userAgent.slice(0, 200), updated: serverTimestamp() });
-    el.textContent = "알림 등록 완료. GitHub에서 test-push 를 실행하면 테스트 알림이 와요.";
+    el.textContent = "알림 등록 완료 ✅ 새 공고를 찾으면 알려 드릴게요.";
   } catch (err) {
     el.textContent = `알림 등록 실패: ${err.code || err.message}`;
   }

@@ -1,7 +1,8 @@
 """푸시 알림.
 
-1단계 규칙: '테스트 알림'만 보낸다. 운영 알림(새 공고 알림)은 2차 판정(2단계)이 생긴 뒤
-NOTIFY_MODE=live 로 켠다. 지금은 live 로 설정해도 켜지지 않게 막아 둔다.
+- 새 공고 알림: 수집 중 처음 발견한 '새 공고'(1차 통과, AI가 '제외'로 보지 않은 것)를 보낸다.
+  적합도 점수가 붙은 뒤 보낸다. GitHub Variables NOTIFY_MODE=off 로 끌 수 있다.
+- 한 번에 너무 많이 오지 않게 실행 1회당 최대 LIVE_MAX_PER_RUN 건(점수 높은 순), 나머지는 앱에서 확인.
 
   python -m jobalert.notify test     등록된 기기에 테스트 알림 1건
 """
@@ -14,7 +15,8 @@ from datetime import date, datetime, timedelta, timezone
 from . import config
 from .store import get_store
 
-LIVE_NOTIFY_IMPLEMENTED = False  # 2단계에서 True
+LIVE_NOTIFY_IMPLEMENTED = True
+LIVE_MAX_PER_RUN = 5
 KST = timezone(timedelta(hours=9))
 
 
@@ -86,6 +88,69 @@ def send_test() -> dict:
             results.append(f"실패({type(e).__name__})")
     # '보냄'은 FCM 서버가 받았다는 뜻. 실제 아이폰 도착 여부는 기기에서 확인해야 한다.
     return {"status": "FCM 전달 요청 완료(기기 도착은 직접 확인)", "sample": data.get("body"), "results": results}
+
+
+def _fcm_sender():
+    """firebase-admin 으로 보내는 함수. (토큰, 데이터) → None, 실패하면 예외."""
+    import firebase_admin
+    from firebase_admin import credentials, messaging
+
+    if not firebase_admin._apps:
+        raw = config.env("FIREBASE_SERVICE_ACCOUNT_JSON")
+        if not raw:
+            return None
+        firebase_admin.initialize_app(credentials.Certificate(json.loads(raw)))
+
+    def send(token: str, data: dict) -> None:
+        messaging.send(messaging.Message(token=token, data=data,
+                                         webpush=messaging.WebpushConfig(headers={"Urgency": "high"})))
+    return send
+
+
+def live_enabled() -> bool:
+    return LIVE_NOTIFY_IMPLEMENTED and (config.env("NOTIFY_MODE", "live") or "live").lower() != "off"
+
+
+def send_live(store, docs: dict[str, dict], sender=None) -> dict:
+    """새 공고 알림. docs 중 notify_state == 'pending' 인 것만 보내고 상태를 바꿔 저장한다."""
+    todo = {k: d for k, d in docs.items() if d.get("notify_state") == "pending"}
+    stats = {"sent": 0, "held": 0, "status": "nothing"}
+    if not todo:
+        return stats
+    if not live_enabled():
+        stats["status"] = "off"
+        return stats
+    for d in todo.values():
+        if d.get("job_class") == "excluded":
+            d["notify_state"] = "skipped_ai_excluded"
+    ready = [(k, d) for k, d in todo.items() if d["notify_state"] == "pending"]
+    ready.sort(key=lambda kd: kd[1].get("fit_score") if isinstance(kd[1].get("fit_score"), (int, float)) else -1,
+               reverse=True)
+    tokens = store.list_device_tokens()
+    sender = sender or (_fcm_sender() if tokens else None)
+    now = datetime.now(KST).isoformat(timespec="seconds")
+    for i, (pid, d) in enumerate(ready):
+        if i >= LIVE_MAX_PER_RUN:
+            d["notify_state"] = "held_bulk"          # 너무 많아서 알림 생략(앱 목록에는 있음)
+            stats["held"] += 1
+            continue
+        if not tokens or sender is None:
+            d["notify_state"] = "no_device"
+            continue
+        data = {"title": notification_title(d), "body": posting_summary(d), "posting_id": pid}
+        ok = 0
+        for t in tokens:
+            try:
+                sender(t, data)
+                ok += 1
+            except Exception as e:
+                print(f"[notify] 전송 실패: {type(e).__name__}", flush=True)
+        d["notify_state"] = "sent" if ok else "failed"
+        d["notified_at"] = now
+        stats["sent"] += 1 if ok else 0
+    store.put_postings(todo)
+    stats["status"] = "ok"
+    return stats
 
 
 def main(argv=None) -> int:
