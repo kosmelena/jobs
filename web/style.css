@@ -202,3 +202,12 @@ body.modal-open { overflow:hidden; }
 .checks.two label:has(input:checked)::before { position:absolute; top:8px; right:10px; }
 .checks label small { display:block; font-size:11px; color:var(--sub); font-weight:400; }
 .guide .ratio { display:block; margin-top:6px; padding:8px 10px; border-radius:10px; background:var(--bg, #f3f6fb); font-size:13px; color:var(--ink); }
+
+/* 왼쪽으로 밀어서 삭제 */
+.swipe { position:relative; margin-bottom:10px; }
+.swipe .item { margin-bottom:0; touch-action:pan-y; }
+.del-bg { position:absolute; inset:0; border-radius:var(--radius); background:#f04452; color:#fff; font-weight:800; font-size:15px;
+  display:flex; align-items:center; justify-content:flex-end; padding-right:22px; opacity:0; }
+.sheet.confirm { text-align:center; }
+.sheet.confirm .del-title { font-weight:700; margin:6px 0 4px; line-height:1.45; }
+button.danger { background:#f04452; color:#fff; }

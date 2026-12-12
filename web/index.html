@@ -146,11 +146,21 @@
         <span class="ratio">💼 직무 35% · 📜 자격·경력 35% · 📍 근무지 20% · 💰 급여·고용형태 10%</span></li>
       <li><b>❤️ 하트</b> 마음에 드는 공고는 새 공고 탭이나 공고 상세화면에서 하트를 눌러 주세요. 하트를 누르면 보관함에 저장돼요.</li>
       <li><b>🙅 관심없음</b> 공고 상세화면에서 관심없음을 누른 공고는 관심없음 탭에 따로 보관돼요. 마음이 바뀌면 거기서 다시 되돌릴 수 있어요.</li>
+      <li><b>🗑️ 삭제</b> 마감됐거나 더 필요 없는 공고는 <strong>왼쪽으로 밀면</strong> 지울 수 있어요. 한 번 더 확인한 뒤에 삭제돼요.</li>
       <li><b>⏰ 마감</b> 마감일이 가까우면 D-3처럼 남은 날이, 지난 공고에는 빨간 '마감' 표시가 붙어요.</li>
       <li><b>🔗 지원하기</b> 공고 상세화면의 <strong>채용공고 확인하기 👉</strong>를 누르면 원래 사이트로 가서 내용 확인·지원을 할 수 있어요.</li>
     </ul>
     <button id="guide-close">알겠어요 👍</button>
     <button id="guide-never" class="secondary">다시 보지 않기</button>
+  </div>
+</div>
+<div class="modal" id="del" hidden>
+  <div class="sheet confirm">
+    <h2>🗑️ 이 공고를 삭제할까요?</h2>
+    <p class="del-title" id="del-title"></p>
+    <p class="muted">삭제하면 더 이상 이 공고를 볼 수 없어요.<br>삭제하시겠어요?</p>
+    <button id="del-yes" class="danger">삭제</button>
+    <button id="del-no" class="secondary">취소</button>
   </div>
 </div>
 <div class="modal" id="cheer" hidden>
