@@ -270,7 +270,8 @@ def rule_score(doc: dict, profile: dict | None) -> dict:
 # 무료 등급은 보낸 내용이 구글 제품 개선에 쓰일 수 있어, 이름 등 개인 식별 정보는 보내지 않는다.
 import os
 
-GEMINI_MODELS = ["gemini-3.1-flash-lite", "gemini-2.5-flash-lite"]   # 앞의 것이 안 되면 다음 것
+# 앞의 것이 한도(429)·없음(404)이면 다음 것. 2.5-flash-lite 는 새 사용자에게 막힘(2026-12-12 실측 404)
+GEMINI_MODELS = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"]
 AI_JOB_CLASS = {"적합": "suitable", "확인 필요": "needs_review", "제외": "excluded"}
 
 _AI_SCHEMA = {
@@ -355,7 +356,7 @@ class GeminiReviewer:
     def review(self, doc: dict, profile: dict) -> dict:
         posting, prof = _ai_inputs(doc, profile)
         prompt = _AI_PROMPT.format(posting=posting, profile=prof)
-        last = None
+        last, saw_quota = None, False
         for model in list(self.models):
             try:
                 out = self._call(model, prompt)
@@ -367,9 +368,10 @@ class GeminiReviewer:
                     self.models.remove(model)
                     continue
                 if code == 429:
+                    saw_quota = True
                     continue
                 raise
-        if getattr(last, "code", None) == 429:
+        if saw_quota:
             raise QuotaExceeded(str(last)[:200])
         raise RuntimeError(f"사용할 수 있는 제미나이 모델 없음: {str(last)[:200]}")
 
