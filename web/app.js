@@ -7,11 +7,14 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const show = (id, on = true) => { $(id).hidden = !on; };
 
-const TAB_NOTICE = {
-  candidate: "🎯 적합도는 설정 > 내 정보와 공고에 적힌 내용을 비교한 점수예요. 공고에 안 적힌 조건은 '확인 필요'로 봐요.",
-  liked: "❤️ 하트를 누른 공고를 모아 뒀어요. 하트를 다시 누르면 빠져요.",
-  skipped: "🙅 관심없음으로 넘긴 공고예요. '되돌리기'를 누르면 새 공고로 돌아가요.",
-};
+// 앱을 열 때마다 띄우는 응원 한마디 (w = 나올 확률 비중, '사랑해'가 제일 자주)
+const CHEERS = [
+  { e: "❤️", t: "사랑해", w: 4 },
+  { e: "🐢", t: "천천히 해보자", w: 1 },
+  { e: "📣", t: "언제나 응원할게", w: 1 },
+  { e: "☕", t: "급할 필요 없는 거 알지?", w: 1 },
+  { e: "🍚", t: "안되면 내가 먹여 살린다\n<small>From 허가장</small>", w: 1 },
+];
 const SUM_TITLE = { candidate: "봉원이님이 아직 안 본 새 공고", liked: "봉원이님의 찜 보관함", skipped: "관심없음으로 넘긴 공고" };
 const SEC_TITLE = { candidate: "✨ 새로 들어온 공고", liked: "❤️ 찜한 공고", skipped: "🙅 관심없는 공고" };
 // 목록 하트: 비어 있는 빨간 테두리 하트, 누르면 빨갛게 채워짐(.on)
@@ -54,7 +57,7 @@ async function boot() {
   auth.onAuthStateChanged(fb.authInst, (u) => {
     user = u;
     show("login", !u); show("app", !!u);
-    if (u) { loadMarks().then(handleDeepLink); }
+    if (u) { loadMarks().then(handleDeepLink); showWelcome(); }
   });
 
   $("login-form").addEventListener("submit", async (e) => {
@@ -78,6 +81,7 @@ async function boot() {
   $("region").addEventListener("change", render);
   $("push-enable").addEventListener("click", enablePush);
   $("profile-form").addEventListener("submit", saveProfile);
+  bindModals();
 }
 
 function selectTab(tab) {
@@ -87,8 +91,36 @@ function selectTab(tab) {
   const isSettings = tab === "settings";
   show("list-view", !isSettings); show("settings", isSettings);
   if (isSettings) { loadSettings(); return; }
-  $("tab-notice").textContent = TAB_NOTICE[tab];
   loadList(tab);
+}
+
+// ── 처음 열 때 사용법, 열 때마다 응원 팝업 ──
+let welcomed = false;
+function openModal(id) { show(id, true); document.body.classList.add("modal-open"); }
+function closeModal(id) { show(id, false); if (document.querySelectorAll(".modal:not([hidden])").length === 0) document.body.classList.remove("modal-open"); }
+function pickCheer() {
+  const total = CHEERS.reduce((a, c) => a + c.w, 0);
+  let r = Math.random() * total;
+  for (const c of CHEERS) { if ((r -= c.w) < 0) return c; }
+  return CHEERS[0];
+}
+function showCheer() {
+  const c = pickCheer();
+  $("cheer-emoji").textContent = c.e;
+  $("cheer-text").innerHTML = esc(c.t).replace("\n", "<br>").replace("&lt;small&gt;", "<small>").replace("&lt;/small&gt;", "</small>");
+  openModal("cheer");
+}
+function showWelcome() {
+  if (welcomed) return; welcomed = true;
+  if (new URLSearchParams(location.search).get("p")) return;   // 알림을 눌러 들어온 경우엔 바로 공고를 보여 준다
+  if (localStorage.getItem("guideHidden") === "1") showCheer(); else openModal("guide");
+}
+function bindModals() {
+  $("guide-close").addEventListener("click", () => { closeModal("guide"); showCheer(); });
+  $("guide-never").addEventListener("click", () => { localStorage.setItem("guideHidden", "1"); closeModal("guide"); showCheer(); });
+  $("guide-open").addEventListener("click", () => openModal("guide"));
+  $("cheer-close").addEventListener("click", () => closeModal("cheer"));
+  document.querySelectorAll(".modal").forEach((m) => m.addEventListener("click", (e) => { if (e.target === m) m.querySelector(".sheet button")?.click(); }));
 }
 
 // ── 찜·관심없음 ──
