@@ -22,6 +22,11 @@ service cloud.firestore {
       allow read, write: if allowed() && request.auth.uid == uid;
     }
 
+    // 내 정보(적합도 계산용): 허용된 사용자만 읽고 쓰기. 수집 서버는 서비스 계정으로 읽는다.
+    match /profile/{id} {
+      allow read, write: if allowed() && id == "main";
+    }
+
     // 그 밖(allowedUsers, source_index, system 등)은 앱에서 접근 불가
     match /{document=**} { allow read, write: if false; }
   }
