@@ -119,8 +119,8 @@ function bindModals() {
   $("guide-close").addEventListener("click", () => { closeModal("guide"); showCheer(); });
   $("guide-never").addEventListener("click", () => { localStorage.setItem("guideHidden", "1"); closeModal("guide"); showCheer(); });
   $("guide-open").addEventListener("click", () => openModal("guide"));
-  $("cheer-close").addEventListener("click", () => closeModal("cheer"));
-  document.querySelectorAll(".modal").forEach((m) => m.addEventListener("click", (e) => { if (e.target === m) m.querySelector(".sheet button")?.click(); }));
+  $("cheer").addEventListener("click", () => closeModal("cheer"));   // 아무 데나 누르면 닫힘
+  document.querySelectorAll(".modal:not(#cheer)").forEach((m) => m.addEventListener("click", (e) => { if (e.target === m) m.querySelector(".sheet button")?.click(); }));
 }
 
 // ── 찜·관심없음 ──
