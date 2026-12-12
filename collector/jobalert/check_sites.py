@@ -170,9 +170,10 @@ def probe_giba_search() -> list[str]:
         hits |= set(re.findall(r'https?://[A-Za-z0-9.\-]+(?:/[A-Za-z0-9_/\-.]*)?api[A-Za-z0-9_/\-.]*', js))
         new = sorted(h for h in hits if h not in seen)
         seen |= hits
-        if "keywords" in js or "rcrt" in js.lower():
-            for m in list(re.finditer(r"keywords", js))[:3]:
-                out.append(f"  - [{src.split('/')[-1][:30]}] keywords 주변: {js[max(0, m.start() - 160):m.end() + 160]!r}")
+        if "page-" in src or "gnRcrt" in js:
+            for pat in (r"searchParams", r"URLSearchParams", r"router\.push", r"keyword", r"srch", r"gnRcrt"):
+                for m in list(re.finditer(pat, js))[:2]:
+                    out.append(f"  - [{src.split('/')[-1][:40]}] {pat} 주변: {js[max(0, m.start() - 200):m.end() + 200]!r}")
         if new:
             out.append(f"  - [{src.split('/')[-1][:30]}] 주소 후보: {new[:25]}")
         time.sleep(0.5)
@@ -253,6 +254,46 @@ def probe_mailbox(limit: int = 30) -> list[str]:
     return out
 
 
+def probe_incruit_rss() -> list[str]:
+    """인크루트 공식 RSS(people.incruit.com/rss/rss.asp 에서 안내) 중 경남 지역 피드 모양 점검."""
+    page = "https://people.incruit.com/rss/rss.asp"
+    out = ["## [RSS 점검] 인크루트"]
+    for u in (page, "https://job.incruit.com/robots.txt"):
+        ok, why = allowed(u)
+        out.append(f"- {u}: {why}")
+    try:
+        r = requests.get(page, headers={"User-Agent": UA}, timeout=30)
+        r.encoding = r.apparent_encoding or r.encoding
+    except requests.RequestException as e:
+        out.append(f"- 요청 실패: {type(e).__name__}")
+        return out
+    links = re.findall(r'href=["\']([^"\']+)["\'][^>]*>([^<]{0,30})', r.text)
+    feeds = [(urljoin(page, h), t.strip()) for h, t in links if "cd=25" in h or "rss" in h.lower() or "xml" in h.lower()]
+    out.append(f"- RSS 안내 페이지 HTTP {r.status_code}, 피드로 보이는 링크 {len(feeds)}개:")
+    for h, t in feeds[:15]:
+        out.append(f"  - {t} → {h[:160]}")
+    gn = [h for h, _ in feeds if "cd=25" in h]
+    for h in gn[:2]:
+        if not allowed(h)[0]:
+            out.append(f"- {h}: robots 불허")
+            continue
+        time.sleep(2)
+        try:
+            fr = requests.get(h, headers={"User-Agent": UA}, timeout=30)
+            fr.encoding = fr.apparent_encoding or fr.encoding
+        except requests.RequestException as e:
+            out.append(f"- 경남 피드 요청 실패: {type(e).__name__}")
+            continue
+        items = re.findall(r"<item>(.*?)</item>", fr.text, re.S)
+        out.append(f"- 경남 피드 {h[:120]} → HTTP {fr.status_code}, 형식 {fr.headers.get('content-type')}, item {len(items)}개")
+        for it in items[:3]:
+            tags = dict(re.findall(r"<(\w+)>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</\1>", it, re.S))
+            out.append("  - " + " | ".join(f"{k}={str(v).strip()[:80]}" for k, v in list(tags.items())[:8]))
+        if not items:
+            out.append(f"  - 앞부분: {fr.text[:400]!r}")
+    return out
+
+
 def main() -> int:
     from .sources import GibaSource, Work24Source
     lines = ["# 크롤링 후보 사이트 점검", ""]
@@ -261,6 +302,7 @@ def main() -> int:
     lines += dry_run(GibaSource(max_pages=3)) + [""]
     time.sleep(3)
     lines += dry_run(Work24Source(keywords=["전기설계", "전기 진주", "전기기사"])) + [""]
+    lines += probe_incruit_rss() + [""]
     lines += probe_mailbox() + [""]
     report = "\n".join(lines)
     print(report)
