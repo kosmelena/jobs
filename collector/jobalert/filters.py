@@ -150,6 +150,11 @@ def apply_first_filter(p: Posting, extra_job_codes: set[str] | None = None) -> P
         p.filter_status, p.filter_reason = STATUS_EXCLUDED, f"근무지가 대상 지역 아님({basis or '근무지'})"
     elif grade is None and not p.is_unified_recruit:
         p.filter_status, p.filter_reason = STATUS_EXCLUDED, "전기 관련 키워드 없음"
+    elif p.is_unified_recruit and region_status in ("core", "adjacent"):
+        # 진주·사천 공공기관 통합공채(예: 신입사원 공개채용)는 전기 직렬이 첨부 모집표에만 있는 경우가 많아
+        # 새 공고에 보여 준다(앱에 '📎 통합공채·첨부 확인' 표시). 전기와 무관하면 AI 판단에서 걸러진다.
+        p.filter_status = STATUS_CANDIDATE
+        p.filter_reason = f"{region_name} 공공기관 통합공채: 첨부(모집표)에서 전기 직렬 확인 필요"
     elif p.is_unified_recruit:
         p.filter_status = STATUS_NEEDS_REVIEW
         p.filter_reason = "통합공채 의심: 첨부(모집표)에서 전기 직무·근무지 확인 필요"

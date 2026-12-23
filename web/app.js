@@ -663,9 +663,11 @@ async function loadSettings() {
     const hasMail = docs.some((d) => d.id === "saramin_mail");
     $("source-state").innerHTML = docs.map((d) => {
       const s = d.data();
-      const st = { ok: "정상", error: "실패", disabled: "비활성" }[s.last_status] || s.last_status || "-";
+      // 공공데이터 서버가 가끔 한 번씩 응답이 늦어 실패해도 다음 차례에 다시 받으므로, 연속 3번 넘게 실패할 때만 '실패'로 보여 줌
+      const blip = s.last_status === "error" && (s.consecutive_failures || 0) < 3 && s.last_success;
+      const st = blip ? "정상 (방금 한 번 접속 지연, 다음 차례에 다시 받아요)" : ({ ok: "정상", error: "실패", disabled: "비활성" }[s.last_status] || s.last_status || "-");
       return `<li><b>${esc(s.label || d.id)}</b> — ${esc(st)}${s.verified ? "" : ' <span class="chip warn">수집 방식 확인 중</span>'}<br>
-        <span class="muted">마지막 성공 ${esc(s.last_success || "없음")}${s.last_error ? ` · 오류: ${esc(s.last_error)}` : ""}</span></li>`;
+        <span class="muted">마지막 성공 ${esc(s.last_success || "없음")}${s.last_error && !blip ? ` · 오류: ${esc(s.last_error)}` : ""}</span></li>`;
     }).join("") + (hasMail ? "" : `<li><b>사람인 메일링</b> — 준비 중 <span class="chip warn">메일 모양 확인 중</span><br>
         <span class="muted">사람인 맞춤 채용 메일이 도착하면 모양을 확인해서 연결할 예정이에요.</span></li>`);
   } catch (err) {

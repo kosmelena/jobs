@@ -112,3 +112,9 @@ def test_plain_job_notice_title_not_unified():
 def test_gongmujik_kept_for_review():
     p = P("[공군 교육사령부] 26-5차 공무직근로자 채용 공고", None, source="gojobs")
     assert p.is_unified_recruit and p.filter_status == "needs_review"
+
+
+def test_unified_recruit_in_jinju_shown_as_candidate():
+    # 진주 공공기관 통합공채는 새 공고에 보이게(첨부 확인 표시)
+    p = P("2026년 신입사원 공개채용", "경상남도 진주시", source="alio")
+    assert p.is_unified_recruit and p.filter_status == "candidate"
