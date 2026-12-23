@@ -39,10 +39,13 @@ def content_hash(p: Posting) -> str:
 def _due(store: Store, source: Source, force: bool) -> bool:
     if force:
         return True
-    last = store.get_state(source.name).get("last_attempt")
+    state = store.get_state(source.name)
+    last = state.get("last_attempt")
     if not last:
         return True
-    gap = timedelta(minutes=MIN_INTERVAL.get(source.name, 10) - 1)
+    # 지난번에 접속 실패했으면 정해진 간격(30·60분)을 기다리지 않고 다음 차례(10분 뒤)에 바로 다시 시도
+    minutes = 10 if state.get("last_status") == "error" else MIN_INTERVAL.get(source.name, 10)
+    gap = timedelta(minutes=minutes - 1)
     return datetime.now(KST) - datetime.fromisoformat(last) >= gap
 
 
@@ -361,7 +364,7 @@ def tidy_duplicates(store: Store) -> dict | None:
     return info
 
 
-REGION_VERSION = 2
+REGION_VERSION = 3
 
 
 def tidy_regions(store: Store) -> int | None:
@@ -372,6 +375,13 @@ def tidy_regions(store: Store) -> int | None:
     keep = set(config.enabled_optional_regions())
     changed = {}
     for doc_id, d in store.all_postings().items():
+        if (d.get("filter_status") == "needs_review" and d.get("is_unified_recruit")
+                and d.get("region_status") == "core"):
+            # 진주·사천 공공기관 통합공채는 새 공고에 보이게(v3)
+            d.update({"filter_status": "candidate",
+                      "filter_reason": f"{d.get('matched_region')} 공공기관 통합공채: 첨부(모집표)에서 전기 직렬 확인 필요"})
+            changed[doc_id] = d
+            continue
         if d.get("region_status") == "adjacent" and d.get("matched_region") not in keep:
             d.update({"region_status": "out", "filter_status": "excluded",
                       "filter_reason": f"근무지가 대상 지역 아님({d.get('matched_region') or '인접 지역'} — 진주·사천만 수집)"})
