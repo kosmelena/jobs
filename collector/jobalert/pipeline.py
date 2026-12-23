@@ -361,6 +361,27 @@ def tidy_duplicates(store: Store) -> dict | None:
     return info
 
 
+REGION_VERSION = 2
+
+
+def tidy_regions(store: Store) -> int | None:
+    """한 번만: 진주·사천만 남기기로 바꾸기 전에 들어온 인접 지역 공고를 제외 처리(지우지는 않음)."""
+    from . import config
+    if store.get_meta("region").get("v") == REGION_VERSION:
+        return None
+    keep = set(config.enabled_optional_regions())
+    changed = {}
+    for doc_id, d in store.all_postings().items():
+        if d.get("region_status") == "adjacent" and d.get("matched_region") not in keep:
+            d.update({"region_status": "out", "filter_status": "excluded",
+                      "filter_reason": f"근무지가 대상 지역 아님({d.get('matched_region') or '인접 지역'} — 진주·사천만 수집)"})
+            changed[doc_id] = d
+    if changed:
+        store.put_postings(changed)
+    store.put_meta("region", {"v": REGION_VERSION, "at": now_iso(), "excluded": len(changed)})
+    return len(changed)
+
+
 def run_all(store: Store, sources: list[Source], force: bool = False) -> dict:
     owner = f"run-{now_iso()}"
     if not store.acquire_lock(owner):
@@ -381,6 +402,12 @@ def run_all(store: Store, sources: list[Source], force: bool = False) -> dict:
                 print(f"[dedup] 예전 중복 공고 정리: 합침 {tidy['merged']}건 · 고친 문서 {tidy['updated']}건", flush=True)
         except Exception as e:  # 정리에 실패해도 수집은 계속(다음 실행에서 다시 시도)
             print(f"[dedup] 정리 실패: {mask(f'{type(e).__name__}: {e}')[:200]}", flush=True)
+        try:
+            n = tidy_regions(store)
+            if n is not None:
+                print(f"[region] 진주·사천 외 지역 공고 {n}건 제외 처리", flush=True)
+        except Exception as e:
+            print(f"[region] 정리 실패: {mask(f'{type(e).__name__}: {e}')[:200]}", flush=True)
         for s in sources:
             try:
                 t0 = datetime.now(KST)

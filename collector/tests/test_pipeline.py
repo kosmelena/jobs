@@ -351,3 +351,14 @@ def test_tidy_merges_old_duplicates_and_moves_marks(tmp_path):
     assert store.load_index("s2")["9"][0] == "A"
     assert store.get_marks()["u1"]["A"]["s"] == "like"
     assert tidy_duplicates(store) is None   # 한 번만
+
+
+def test_tidy_regions_excludes_old_adjacent(tmp_path):
+    from jobalert.pipeline import tidy_regions
+    store = JsonStore(str(tmp_path))
+    store.put_postings({"a": {"region_status": "adjacent", "matched_region": "함안", "filter_status": "candidate"},
+                        "b": {"region_status": "core", "matched_region": "진주", "filter_status": "candidate"}})
+    assert tidy_regions(store) == 1
+    docs = store.all_postings()
+    assert docs["a"]["filter_status"] == "excluded" and docs["b"]["filter_status"] == "candidate"
+    assert tidy_regions(store) is None

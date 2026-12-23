@@ -51,7 +51,7 @@
       </div>
       <div class="filters">
         <select id="sort"><option value="first_seen">🆕 최신순</option><option value="fit">🎯 적합도순</option><option value="deadline">⏰ 마감 임박순</option></select>
-        <select id="region"><option value="">🗺️ 전체 지역</option><option value="core">📍 진주·사천</option><option value="adjacent">🚗 인접 지역</option></select>
+        <select id="region"><option value="">🗺️ 진주·사천 전체</option><option value="진주">📍 진주</option><option value="사천">📍 사천</option></select>
       </div>
       <ul id="list" class="list"></ul>
       <p class="muted center empty" id="empty" hidden>아직 공고가 없어요 🌱<br><span class="small">10분마다 새로 찾아보고 있어요!</span></p>
@@ -110,7 +110,7 @@
           </fieldset>
           <label>💰 희망 연봉 (만원, 이 금액 이상)<input name="salary_min" type="number" min="0" step="100" inputmode="numeric" placeholder="예: 3000 (상관없으면 비워 두기)"></label>
           <label>🚗 통근 범위
-            <select name="commute"><option value="jinju">진주만</option><option value="core">진주·사천</option><option value="adjacent">진주·사천 + 인접 지역까지</option></select></label>
+            <select name="commute"><option value="jinju">진주만</option><option value="core">진주·사천</option></select></label>
           <button type="submit">💾 저장하기</button>
           <p id="profile-status" class="muted small center"></p>
         </form>
@@ -140,7 +140,7 @@
     <h2>⚡ 봉원이 취뽀 도우미 사용법</h2>
     <ul class="guide">
       <li><b>🙋 처음이라면</b> 설정에서 <strong>내 정보</strong>를 입력하고, <strong>알림 켜기</strong>를 눌러 주세요. 아이폰은 Safari에서 공유 → 홈 화면에 추가한 뒤 그 아이콘으로 열어야 알림을 켤 수 있어요.</li>
-      <li><b>✨ 새 공고</b> 진주·사천과 인접 지역의 전기 채용 공고를 10분마다 알아서 찾아와요. 하트나 관심없음을 누르지 않은 공고가 여기에 남아 있어요.</li>
+      <li><b>✨ 새 공고</b> 진주·사천의 전기 채용 공고를 10분마다 알아서 찾아와요. 하트나 관심없음을 누르지 않은 공고가 여기에 남아 있어요.</li>
       <li><b>🎯 적합도</b> 설정에서 입력한 내 정보를 바탕으로 공고가 얼마나 맞는지 분석한 점수예요. 공고를 누르면 점수의 근거를 볼 수 있어요.
         <span class="ratio">💼 직무 35% · 📜 자격·경력 35% · 📍 근무지 20% · 💰 급여·고용형태 10%</span></li>
       <li><b>❤️ 하트</b> 마음에 드는 공고는 새 공고 탭이나 공고 상세화면에서 하트를 눌러 주세요. 하트를 누르면 보관함에 저장돼요.</li>

@@ -247,7 +247,7 @@ function daysLeft(deadline) {
 
 function render() {
   const sort = $("sort").value; const region = $("region").value;
-  let list = rows.filter((r) => !region || r.region_status === region);
+  let list = rows.filter((r) => !region || r.matched_region === region);
   if (sort === "fit") list = [...list].sort((a, b) => (b.fit_score ?? -1) - (a.fit_score ?? -1));
   else if (sort === "deadline") list = [...list].sort((a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999"));
   // 최신순: 채용 사이트의 등록·수정 일시 기준(같으면 앱이 먼저 찾은 순서). 사이트 날짜가 없는 공고는 뒤로.
@@ -622,7 +622,7 @@ async function loadProfile() {
     f.elements.career_years.value = p.career_years ?? "";
     f.elements.education.value = p.education || "";
     f.elements.salary_min.value = p.salary_min ?? "";
-    f.elements.commute.value = p.commute || "adjacent";
+    f.elements.commute.value = p.commute === "jinju" ? "jinju" : "core";   // 인접 지역 선택지는 없어짐(진주·사천만 수집)
     $("profile-status").textContent = p.updated ? "저장된 정보를 불러왔어요 ✅" : "아직 저장된 정보가 없어요.";
   } catch (err) { $("profile-status").textContent = `불러오기 실패: ${err.code || err.message}`; }
 }
