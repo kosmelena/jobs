@@ -27,14 +27,17 @@ def test_gangwon_goseong_excluded():
     assert p.filter_status == "excluded"
 
 
-def test_gyeongnam_goseong_included():
-    p = P("전기직 채용", "경남 고성군")
+def test_adjacent_regions_now_excluded():
+    # 2026-12-23: 진주·사천만 수집. 함안·고성 등 인접 지역도 제외
+    for place in ("경남 고성군", "경상남도 함안군", "하동군"):
+        p = P("전기직 채용", place)
+        assert p.filter_status == "excluded" and p.region_status == "out", place
+
+
+def test_extra_regions_env_brings_adjacent_back(monkeypatch):
+    monkeypatch.setenv("EXTRA_REGIONS", "함안")
+    p = P("전기직 채용", "경상남도 함안군")
     assert p.filter_status == "candidate" and p.region_status == "adjacent"
-
-
-def test_goseong_without_province_needs_review():
-    p = P("전기직 채용", "고성")
-    assert p.filter_status == "needs_review"
 
 
 def test_seoul_hq_jinju_site_uses_work_region():
